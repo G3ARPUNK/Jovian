@@ -7,9 +7,13 @@ use eframe::egui::{
 use jovian_plugin_api::Plugin;
 
 use crate::notes::{self, NoteEntry};
+use crate::plugins;
+use crate::ui::plugins_window::{PluginsWindow, WindowAction};
 use crate::ui::{self, fonts, markdown, sidebar, topbar};
 
 const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+/// Ouvre la fenêtre des plugins (sur macOS, le menu Jovian → Plugins… a le même raccourci).
+const PLUGINS: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
 
 pub struct JovianApp {
     text: String,
@@ -20,8 +24,11 @@ pub struct JovianApp {
     sidebar_open: bool,
     notes: Vec<NoteEntry>,
     status: Option<String>,
-    /// Plugins actifs (features Cargo). Vide dans le MVP.
+    /// Plugins compilés dans ce binaire (voir `plugins-host`).
     plugins: Vec<Box<dyn Plugin>>,
+    plugins_window: Option<PluginsWindow>,
+    #[cfg(target_os = "macos")]
+    menu: Option<crate::menu::AppMenu>,
 }
 
 impl JovianApp {
@@ -38,7 +45,59 @@ impl JovianApp {
             sidebar_open: false,
             notes: notes::list(),
             status,
-            plugins: Vec::new(),
+            plugins: jovian_plugins_host::load(),
+            plugins_window: None,
+            #[cfg(target_os = "macos")]
+            menu: crate::menu::AppMenu::install(&cc.egui_ctx),
+        }
+    }
+
+    fn plugins_menu_clicked(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &self.menu {
+            return menu.take_plugins_clicked();
+        }
+        false
+    }
+
+    /// Fenêtre des plugins : ouverture, recompilation, relance.
+    fn update_plugins_window(&mut self, ctx: &egui::Context) {
+        let shortcut = ctx.input_mut(|i| i.consume_shortcut(&PLUGINS));
+        if (self.plugins_menu_clicked() || shortcut) && self.plugins_window.is_none() {
+            self.plugins_window = Some(PluginsWindow::open());
+        }
+        let Some(window) = &mut self.plugins_window else {
+            return;
+        };
+        match window.show(ctx) {
+            Some(WindowAction::Close) => self.plugins_window = None,
+            Some(WindowAction::Rebuild(enabled)) => {
+                if self.dirty() {
+                    self.save();
+                }
+                let build = plugins::start_rebuild(&enabled, ctx.clone());
+                if let Some(window) = &mut self.plugins_window {
+                    window.set_build(build);
+                }
+            }
+            Some(WindowAction::Relaunch) => {
+                // Retirer la fenêtre tout de suite : elle renverrait `Relaunch` à chaque image,
+                // ce qui lancerait plusieurs nouvelles instances.
+                self.plugins_window = None;
+                if self.dirty() {
+                    self.save();
+                }
+                match plugins::relaunch() {
+                    // Quitter immédiatement (la note est enregistrée) : une seule instance de Jovian.
+                    Ok(()) => std::process::exit(0),
+                    Err(e) => {
+                        self.status = Some(format!(
+                            "Compilation réussie, mais impossible de relancer l'app : {e}. Relance-la à la main."
+                        ));
+                    }
+                }
+            }
+            None => {}
         }
     }
 
@@ -91,6 +150,8 @@ impl eframe::App for JovianApp {
         if ui.ctx().input_mut(|i| i.consume_shortcut(&SAVE)) {
             self.save();
         }
+        let ctx = ui.ctx().clone();
+        self.update_plugins_window(&ctx);
 
         // Barre du haut (sous les boutons macOS).
         let state = topbar::TopbarState {

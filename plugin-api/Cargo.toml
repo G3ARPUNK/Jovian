@@ -4,4 +4,4 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-eframe = "0.38"
+egui = "0.38"

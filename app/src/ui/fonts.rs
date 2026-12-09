@@ -10,9 +10,9 @@ use eframe::egui::{FontData, FontDefinitions, FontFamily, epaint::text::Blob};
 
 const HELVETICA_NEUE: &str = "/System/Library/Fonts/HelveticaNeue.ttc";
 
-pub const BOLD: &str = "bold";
-pub const ITALIC: &str = "italic";
-pub const BOLD_ITALIC: &str = "bold-italic";
+const BOLD: &str = "bold";
+const ITALIC: &str = "italic";
+const BOLD_ITALIC: &str = "bold-italic";
 
 pub fn bold() -> FontFamily {
     FontFamily::Name(BOLD.into())

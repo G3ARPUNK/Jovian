@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["app", "plugin-api"]
+# `plugins/*` : tous les plugins font partie du workspace, même désactivés,
+# pour que `cargo clippy --workspace` les vérifie. Seuls ceux listés dans
+# `plugins-host` sont compilés dans l'app.
+members = ["app", "plugin-api", "plugins-host", "plugins/*"]
 
 [workspace.package]
 edition = "2024"

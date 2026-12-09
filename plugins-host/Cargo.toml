@@ -1,0 +1,8 @@
+# Généré par Jovian (Jovian → Plugins…). Ne pas modifier à la main.
+[package]
+name = "jovian-plugins-host"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jovian-plugin-api = { path = "../plugin-api" }

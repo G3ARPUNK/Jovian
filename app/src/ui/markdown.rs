@@ -223,8 +223,7 @@ impl<'a> Renderer<'a> {
 
         let in_list = !self.lists.is_empty();
         let quote = self.quote;
-        let heading = self.heading;
-        if heading.is_some() {
+        if self.heading.is_some() {
             self.ui.add_space(6.0);
         }
         if quote > 0 {

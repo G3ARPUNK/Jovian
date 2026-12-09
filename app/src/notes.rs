@@ -11,16 +11,13 @@ pub struct NoteEntry {
     pub title: String,
 }
 
-/// Dossier racine de Jovian. Le futur dossier `plugins/` sera à côté de `notes/`.
-pub fn root_dir() -> PathBuf {
+/// `~/Documents/Jovian/notes` (ou `~/Jovian/notes` s'il n'y a pas de dossier Documents).
+pub fn notes_dir() -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
         .join("Jovian")
-}
-
-pub fn notes_dir() -> PathBuf {
-    root_dir().join("notes")
+        .join("notes")
 }
 
 pub fn ensure_dir() -> io::Result<()> {
