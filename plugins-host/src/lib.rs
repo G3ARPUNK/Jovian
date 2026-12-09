@@ -2,9 +2,13 @@
 
 use jovian_plugin_api::Plugin;
 
-pub const ENABLED: &[&str] = &[];
+pub const ENABLED: &[&str] = &["dossier", "supprimer", "texte"];
 
 /// Crée les plugins activés.
 pub fn load() -> Vec<Box<dyn Plugin>> {
-    Vec::new()
+    vec![
+        dossier::plugin(),
+        supprimer::plugin(),
+        texte::plugin(),
+    ]
 }

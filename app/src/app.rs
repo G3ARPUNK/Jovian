@@ -2,9 +2,11 @@ use std::path::PathBuf;
 
 use eframe::egui::{
     self, CentralPanel, Color32, CornerRadius, FontFamily, FontId, Frame, Key, KeyboardShortcut,
-    Margin, Modifiers, Panel, ScrollArea, TextEdit, TextStyle,
+    Margin, Modifiers, Panel, PointerButton, ScrollArea, TextEdit, TextStyle,
+    text::{CCursor, CCursorRange},
+    text_edit::TextEditOutput,
 };
-use jovian_plugin_api::Plugin;
+use jovian_plugin_api::{Editor, Plugin};
 
 use crate::notes::{self, NoteEntry};
 use crate::plugins;
@@ -27,6 +29,10 @@ pub struct JovianApp {
     /// Plugins compilés dans ce binaire (voir `plugins-host`).
     plugins: Vec<Box<dyn Plugin>>,
     plugins_window: Option<PluginsWindow>,
+    /// Sélection de l'éditeur à l'image précédente (le clic droit l'efface, voir `editor_menu`).
+    last_selection: Option<CCursorRange>,
+    /// Sélection sur laquelle agit le menu du clic droit, tant qu'il est ouvert.
+    menu_selection: Option<CCursorRange>,
     #[cfg(target_os = "macos")]
     menu: Option<crate::menu::AppMenu>,
 }
@@ -47,6 +53,8 @@ impl JovianApp {
             status,
             plugins: jovian_plugins_host::load(),
             plugins_window: None,
+            last_selection: None,
+            menu_selection: None,
             #[cfg(target_os = "macos")]
             menu: crate::menu::AppMenu::install(&cc.egui_ctx),
         }
@@ -98,6 +106,59 @@ impl JovianApp {
                 }
             }
             None => {}
+        }
+    }
+
+    /// Menu du clic droit sur du texte sélectionné, rempli par les plugins.
+    fn editor_menu(&mut self, ui: &mut egui::Ui, output: TextEditOutput) {
+        if !self.plugins.iter().any(|p| p.has_editor_menu()) {
+            return;
+        }
+        let response = output.response.response;
+        let mut state = output.state;
+
+        // egui place le curseur au clic, même au clic droit, ce qui efface la sélection :
+        // on remet celle de l'image précédente et on la garde pour le menu.
+        let right_press =
+            response.hovered() && ui.input(|i| i.pointer.button_pressed(PointerButton::Secondary));
+        if right_press {
+            self.menu_selection = self.last_selection.filter(|r| !r.is_empty());
+            if let Some(range) = self.menu_selection {
+                state.cursor.set_char_range(Some(range));
+                state.clone().store(ui.ctx(), response.id);
+            }
+        }
+        self.last_selection = state.cursor.char_range();
+
+        let Some(range) = self.menu_selection else {
+            return;
+        };
+        let chars = range.as_sorted_char_range();
+        let mut editor = Editor {
+            selection: byte_offset(&self.text, chars.start.0)..byte_offset(&self.text, chars.end.0),
+            text: &mut self.text,
+        };
+        let before = (editor.text.clone(), editor.selection.clone());
+        let plugins = &mut self.plugins;
+        let menu = response.context_menu(|ui| {
+            for p in plugins.iter_mut().filter(|p| p.has_editor_menu()) {
+                p.editor_menu(ui, &mut editor);
+            }
+        });
+        if (editor.text.as_str(), &editor.selection) != (before.0.as_str(), &before.1) {
+            // Un plugin a modifié le texte : réappliquer la sélection dans l'éditeur.
+            let range = CCursorRange::two(
+                CCursor::new(char_offset(editor.text, editor.selection.start)),
+                CCursor::new(char_offset(editor.text, editor.selection.end)),
+            );
+            state.cursor.set_char_range(Some(range));
+            state.store(ui.ctx(), response.id);
+            response.request_focus();
+            self.last_selection = Some(range);
+        }
+        // Le menu s'ouvre au relâchement du clic droit : ne l'oublier qu'une fois refermé.
+        if menu.is_none() && !right_press && !ui.input(|i| i.pointer.secondary_down()) {
+            self.menu_selection = None;
         }
     }
 
@@ -204,7 +265,7 @@ impl eframe::App for JovianApp {
 
         // Panneau des notes.
         if self.sidebar_open {
-            let mut to_open = None;
+            let mut out = sidebar::SidebarOutput::default();
             Panel::right("notes")
                 .resizable(true)
                 .default_size(320.0)
@@ -224,10 +285,27 @@ impl eframe::App for JovianApp {
                         .inner_margin(Margin::same(8))
                         .show(ui, |ui| {
                             ui.set_min_size(ui.available_size());
-                            to_open = sidebar::show(ui, &self.notes, self.current_path.as_deref());
+                            let plugins = &mut self.plugins;
+                            out = sidebar::show(
+                                ui,
+                                &self.notes,
+                                self.current_path.as_deref(),
+                                |ui, path| {
+                                    plugins
+                                        .iter_mut()
+                                        .fold(false, |changed, p| p.note_ui(ui, path) | changed)
+                                },
+                            );
                         });
                 });
-            if let Some(path) = to_open {
+            if out.changed {
+                self.notes = notes::list();
+                // La note ouverte a été supprimée par un plugin : repartir d'une note vide.
+                if self.current_path.as_ref().is_some_and(|p| !p.exists()) {
+                    self.new_note();
+                }
+            }
+            if let Some(path) = out.clicked.filter(|p| p.exists()) {
                 self.open(path);
             }
         }
@@ -252,14 +330,29 @@ impl eframe::App for JovianApp {
                             .desired_width(f32::INFINITY)
                             .desired_rows(30)
                             .lock_focus(true);
-                        let response = ui.add(editor);
+                        let output = editor.show(ui);
+                        let response = output.response.response.clone();
                         if self.text.is_empty() && !response.has_focus() {
                             response.request_focus();
                         }
+                        self.editor_menu(ui, output);
                     }
                 });
             });
     }
+}
+
+/// Position en octets du `chars`-ième caractère de `text`.
+fn byte_offset(text: &str, chars: usize) -> usize {
+    text.char_indices()
+        .nth(chars)
+        .map_or(text.len(), |(i, _)| i)
+}
+
+/// Nombre de caractères avant la position `bytes` de `text`.
+fn char_offset(text: &str, bytes: usize) -> usize {
+    // Robuste même si un plugin donne une position au milieu d'un caractère.
+    text.char_indices().take_while(|(i, _)| *i < bytes).count()
 }
 
 fn setup_style(ctx: &egui::Context) {

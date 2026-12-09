@@ -13,7 +13,7 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 
 ## Avancement
 
-**MVP : terminé. Système de plugins : terminé et validé. Aucun plugin pour l'instant.**
+**MVP : terminé. Système de plugins : terminé et validé. Trois plugins : Supprimer, Dossier, Texte (à valider visuellement).**
 
 | Fonctionnalité | État |
 | --- | --- |
@@ -32,7 +32,10 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 | Échec de compilation : journal affiché, `plugins-host` et `Cargo.lock` restaurés | ✅ |
 | Fenêtre des plugins impossible à fermer pendant une compilation (la relance serait perdue) | ✅ (à vérifier) |
 | Plugin de test `indicateur` | 🗑️ retiré une fois le système validé |
-| Plugins de base du plan (texte, claude, thèmes, cloud, share) | ⏳ pas commencés |
+| Plugin **Supprimer** (`plugins/supprimer`) : croix à droite de chaque note du panneau, met le fichier à la **corbeille** (récupérable). Si la note ouverte est supprimée, l'éditeur repart d'une note vide. | ✅ (à vérifier) |
+| Plugin **Dossier** (`plugins/dossier`) : bouton dossier dans la barre du haut, ouvre `~/Documents/Jovian/notes` (Finder, Explorateur, `xdg-open`) | ✅ (à vérifier) |
+| Plugin **Texte** (`plugins/texte`) : clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre. Réappliquer retire la mise en forme. Code sur plusieurs lignes → bloc ```. | ✅ (à vérifier, testé unitairement) |
+| Autres plugins du plan (claude, thèmes, cloud, share) | ⏳ pas commencés |
 
 ## Choix techniques
 
@@ -82,13 +85,19 @@ Déroulement, quand on clique sur **Confirmer** dans la fenêtre :
    ```
 2. Dans `src/lib.rs`, exposer `pub fn plugin() -> Box<dyn Plugin>` et implémenter le trait `Plugin` (`plugin-api/src/lib.rs`). Toutes ses méthodes sont optionnelles ; le nom et la description affichés viennent du `Cargo.toml` :
    - `toolbar_ui(ui, text)` : ajoute des éléments dans la barre du haut, avec accès au texte de la note ;
+   - `note_ui(ui, path) -> bool` : ajoute des éléments à droite de chaque note du panneau (disposition de droite à gauche) ; retourner `true` si le fichier a été modifié ou supprimé (la liste est rechargée) ;
+   - `has_editor_menu()` + `editor_menu(ui, editor)` : menu du clic droit sur du texte sélectionné. `Editor` donne le texte et la sélection **en octets** ; le plugin met la sélection à jour s'il modifie le texte, puis appelle `ui.close()` ;
    - `on_save(text)` : intercepte ⌘S ; retourner `true` si le plugin a géré l'enregistrement lui-même.
+
+   `jovian_plugin_api::notes_dir()` donne le dossier des notes (le cœur utilise la même fonction). Un plugin peut avoir ses propres dépendances (ex. `trash` pour Supprimer, `egui-phosphor` pour les icônes, déjà chargées par le cœur).
+
+   Détail du clic droit : egui déplace le curseur dès qu'on appuie sur un bouton de la souris, même le droit, ce qui efface la sélection. L'app garde donc la sélection de l'image précédente et la remet au moment du clic droit (`JovianApp::editor_menu`).
 3. Le plugin apparaît dans Jovian → Plugins… Le cocher, puis Confirmer.
 4. Si un plugin a besoin d'un nouveau point d'accroche (menu, panneau, raccourci…), ajouter une méthode avec une implémentation vide par défaut au trait `Plugin`, puis l'appeler dans `app/src/app.rs`.
 
 Exemple de code : la documentation en tête de `plugin-api/src/lib.rs`. Elle est compilée par `cargo test`, donc toujours à jour.
 
-Le dossier `plugins/` doit toujours exister (d'où `plugins/.gitkeep`) : sans lui, le glob `plugins/*` du workspace fait échouer toute compilation.
+Le dossier `plugins/` doit toujours exister (d'où `plugins/.gitkeep`) : sans lui, le glob `plugins/*` du workspace fait échouer toute compilation. De même, un dossier de plugin sans `src/lib.rs` casse la compilation de tout le workspace.
 
 ### Nom des fichiers de notes
 
@@ -99,7 +108,7 @@ Le nom vient du premier titre de la note : `# Mon Titre` devient `mon-titre.md`.
 ```
 plugin-api/src/lib.rs    trait Plugin (API des plugins)
 plugins-host/            crate générée : plugins activés (ne pas modifier à la main)
-plugins/                 plugins (vide pour l'instant, .gitkeep obligatoire)
+plugins/                 plugins (.gitkeep obligatoire) : supprimer, dossier, texte (+ tests)
 app/src/main.rs          lancement et configuration de la fenêtre, icône
 app/src/app.rs           écran principal, ⌘S, ouverture et création des notes, fenêtre des plugins
 app/src/notes.rs         lecture et écriture dans ~/Documents/Jovian/notes (+ tests)

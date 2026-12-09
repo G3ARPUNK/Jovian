@@ -1,0 +1,13 @@
+[package]
+name = "supprimer"
+version = "0.1.0"
+edition = "2024"
+description = "Ajoute une croix à côté de chaque note du panneau pour la mettre à la corbeille."
+
+[package.metadata.jovian]
+name = "Supprimer"
+
+[dependencies]
+jovian-plugin-api = { path = "../../plugin-api" }
+egui-phosphor = "0.15"
+trash = "5"

@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, CursorIcon, FontId, RichText, Role, ScrollArea, Sense,
-    Stroke, StrokeKind, TextWrapMode, Vec2, WidgetInfo, WidgetText,
+    self, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Layout, RichText, Role,
+    ScrollArea, Sense, Stroke, StrokeKind, TextWrapMode, Vec2, WidgetInfo, WidgetText,
 };
 
 use super::{NOTE_BUTTON, TEXT, fonts};
@@ -17,13 +17,24 @@ const NOTE_HOVER: Color32 = Color32::from_rgb(0xa2, 0xa2, 0xa2);
 const NOTE_CURRENT: Color32 = Color32::from_rgb(0xb0, 0xb0, 0xb0);
 const NOTE_CURRENT_HOVER: Color32 = Color32::from_rgb(0xc0, 0xc0, 0xc0);
 
-/// Dessine la liste et retourne le chemin de la note cliquée.
+/// Résultat d'un affichage du panneau.
+#[derive(Default)]
+pub struct SidebarOutput {
+    /// Note cliquée, à ouvrir.
+    pub clicked: Option<PathBuf>,
+    /// Un plugin a modifié ou supprimé un fichier : la liste est à recharger.
+    pub changed: bool,
+}
+
+/// Dessine la liste. `extra` permet aux plugins d'ajouter des éléments à droite de chaque
+/// note ; il retourne `true` si le fichier a été modifié ou supprimé.
 pub fn show(
     ui: &mut egui::Ui,
     notes: &[crate::notes::NoteEntry],
     current: Option<&Path>,
-) -> Option<PathBuf> {
-    let mut clicked = None;
+    mut extra: impl FnMut(&mut egui::Ui, &Path) -> bool,
+) -> SidebarOutput {
+    let mut out = SidebarOutput::default();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 8.0;
         if notes.is_empty() {
@@ -32,12 +43,17 @@ pub fn show(
         }
         for note in notes {
             let is_current = current == Some(note.path.as_path());
-            if note_button(ui, &note.title, is_current).clicked() {
-                clicked = Some(note.path.clone());
-            }
+            let size = Vec2::new(ui.available_width(), HEIGHT);
+            ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                out.changed |= extra(ui, &note.path);
+                if note_button(ui, &note.title, is_current).clicked() {
+                    out.clicked = Some(note.path.clone());
+                }
+            });
         }
     });
-    clicked
+    out
 }
 
 fn note_button(ui: &mut egui::Ui, title: &str, is_current: bool) -> egui::Response {

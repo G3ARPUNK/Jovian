@@ -1,0 +1,12 @@
+[package]
+name = "dossier"
+version = "0.1.0"
+edition = "2024"
+description = "Ajoute un bouton dans la barre du haut qui ouvre le dossier des notes."
+
+[package.metadata.jovian]
+name = "Dossier"
+
+[dependencies]
+jovian-plugin-api = { path = "../../plugin-api" }
+egui-phosphor = "0.15"

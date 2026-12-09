@@ -6,3 +6,6 @@ edition = "2024"
 
 [dependencies]
 jovian-plugin-api = { path = "../plugin-api" }
+dossier = { path = "../plugins/dossier" }
+supprimer = { path = "../plugins/supprimer" }
+texte = { path = "../plugins/texte" }

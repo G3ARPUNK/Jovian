@@ -11,14 +11,8 @@ pub struct NoteEntry {
     pub title: String,
 }
 
-/// `~/Documents/Jovian/notes` (ou `~/Jovian/notes` s'il n'y a pas de dossier Documents).
-pub fn notes_dir() -> PathBuf {
-    dirs::document_dir()
-        .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("Jovian")
-        .join("notes")
-}
+/// Défini dans `plugin-api` pour que les plugins utilisent le même dossier.
+pub use jovian_plugin_api::notes_dir;
 
 pub fn ensure_dir() -> io::Result<()> {
     fs::create_dir_all(notes_dir())
