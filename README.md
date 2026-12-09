@@ -1,46 +1,46 @@
-# JOVIAN
+<p align="center">
+  <img src="icon.png" alt="Icône de Jovian" width="160">
+</p>
 
-App privée de prise de notes en Rust.
+# Jovian
 
-## Plan
+Une app de prise de notes en Markdown, minimaliste et sans distraction, écrite en Rust.
 
-### Intro
+Une page vide, trois boutons en haut à droite (rendu Markdown, liste des notes, nouvelle note) et ⌘S pour enregistrer. Les notes sont de simples fichiers `.md`, rangés dans `~/Documents/Jovian/notes/`. Tout le reste est fait pour être ajouté par des plugins.
 
-Jovian sera mon app de prise de notes personelle.
-Language: Rust
-Structure modulaire ou tout est un plugin.
-Language du texte: Markdown
+## Compiler l'app
 
-### MVP
+**Prérequis** : installer Rust 1.95 ou plus récent avec [rustup](https://rustup.rs) :
 
-Coeur de l'app (sans aucun plugin)
-Une page vide, en haut a droite le bouton pour créer une nouvelle note et un peu a gauche celui pour ouvrir le menu dépliant des notes.
-Encore un peu a gauche il y a le bouton pour afficher le markdown avec son format visuel (Titre écrit en grand etc.)
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+```
 
-![Image1](Image1.png)
+Sur Linux, il faut aussi les bibliothèques de fenêtrage. Sur Debian ou Ubuntu :
+`sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev`
 
-![Image2](Image2.png)
+**Pendant le développement** (compilation rapide, app plus lente) :
 
-Faire command + s permet de sauvegarder le texte au format .md, le mettre dans un dossier local. Ensuite, ces mêmes fichiers peuvent êtres re-ouverts depuis le fameux menu dépliant en haut a droite.
+```sh
+cargo run -p jovian
+```
 
-Ceci est le MVP du project.
+**Version optimisée** (plus rapide et plus fluide, à utiliser au quotidien) :
 
-## Plugins
+```sh
+cargo run --release -p jovian      # compile et lance
+cargo build --release -p jovian    # compile seulement : target/release/jovian
+```
 
-Le plus grand objectif de cette app soit que elle soit très modulable pour être la moin distrayante que possible. Le minimalisme extrème de l'app de base est voulu pour que l'on puisse la perfectionner en créant ses propres plugins et en les ajoutant ou enlevant a volonté. Etant donné que l'app est en Rust il faut trouver un moyen de rendre les plugins faciles a enlever et rajouter mais en gardant la compilation de l'app.
+**App macOS avec son icône** (`Jovian.app`) :
 
-Les plugins peuvent être choisis dans un menu (par exemple sur sur -> Jovian -> paramètres -> plugins dans la bare des tâches. On peut coches les plugins, (détécte les plugins glissés dans un dossier plugin a coté du dossier des fichiers .md) et ensuite un petit bouton redemarrer pour activer ou desctiver les plugins selectionnés.)
+```sh
+./scripts/bundle-macos.sh            # crée target/release/Jovian.app
+./scripts/bundle-macos.sh --install  # crée l'app et la copie dans /Applications
+```
 
-Idées de plugins de base:
+**Windows** : `cargo build --release -p jovian` produit `target\release\jovian.exe`, avec l'icône déjà intégrée. Il faut compiler sur Windows même.
 
-Plugin texte: Ajoute un petit bouton en haut pour personnaliser le texte. Il permet de mettre en italique, en gras, barré etc.
+**Linux** : `cargo build --release -p jovian`. L'icône s'affiche dans la fenêtre et la barre des tâches.
 
-Plugin claude: ajoute un petit bouton qui ouvre un menu a coté avec claude code directement ouvert dans la page .md pour des modifications ia rapides.
-
-Plugin themes: Ajoute des thèmes pour changer la couleur de l'app.
-
-Plugin cloud: Permet de choisir si sauvegarder localement ou sur un cloud avec le command + s.
-
-Plugin Share: ajoute un bouton partager qui permet d'envoyer la page par mail, discord, ou meme simplement exporter le fichier autre part.
-
-#
+**Changer l'icône** : remplace `icon.png` (carré, fond transparent), puis lance `./scripts/make-icons.sh` (sur macOS) pour régénérer les icônes de toutes les plateformes.

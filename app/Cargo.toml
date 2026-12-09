@@ -1,0 +1,15 @@
+[package]
+name = "jovian"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+jovian-plugin-api = { path = "../plugin-api" }
+eframe = "0.38"
+pulldown-cmark = { version = "0.13", default-features = false }
+egui-phosphor = "0.15"
+dirs = "7"
+
+# Icône de l'exécutable Windows (voir build.rs). Ne s'installe que pour une compilation sous Windows.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
