@@ -1,8 +1,8 @@
 mod app;
+mod format;
 #[cfg(target_os = "macos")]
 mod menu;
 mod notes;
-mod plugins;
 mod ui;
 
 use eframe::egui;

@@ -11,8 +11,14 @@ pub struct NoteEntry {
     pub title: String,
 }
 
-/// Défini dans `plugin-api` pour que les plugins utilisent le même dossier.
-pub use jovian_plugin_api::notes_dir;
+/// Dossier des notes : `~/Documents/Jovian/notes` (ou `~/Jovian/notes` sans dossier Documents).
+pub fn notes_dir() -> PathBuf {
+    dirs::document_dir()
+        .or_else(dirs::home_dir)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Jovian")
+        .join("notes")
+}
 
 pub fn ensure_dir() -> io::Result<()> {
     fs::create_dir_all(notes_dir())
@@ -58,6 +64,39 @@ pub fn save(path: Option<&Path>, text: &str) -> io::Result<PathBuf> {
     };
     fs::write(&path, text)?;
     Ok(path)
+}
+
+/// Ouvre le dossier des notes dans le gestionnaire de fichiers (Finder, Explorateur, etc.).
+pub fn open_dir() -> io::Result<()> {
+    ensure_dir()?;
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(notes_dir())
+        .spawn()
+        .map(drop)
+}
+
+/// Met la note à la corbeille du système : elle reste récupérable.
+pub fn trash(path: &Path) -> Result<(), trash::Error> {
+    #[cfg(target_os = "macos")]
+    {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        // Par défaut, `trash` passe par le Finder (AppleScript), ce qui demande une
+        // autorisation macOS. NSFileManager fait la même chose sans autorisation.
+        let mut ctx = trash::TrashContext::default();
+        ctx.set_delete_method(DeleteMethod::NsFileManager);
+        ctx.delete(path)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        trash::delete(path)
+    }
 }
 
 /// Premier titre `#` (n'importe quel niveau) du texte, sans les `#`.

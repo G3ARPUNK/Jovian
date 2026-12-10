@@ -1,4 +1,4 @@
-//! Barre du haut : les boutons du cœur, alignés à droite.
+//! Barre du haut : les boutons, alignés à droite.
 
 use eframe::egui::{self, Align, Button, Layout, RichText, Vec2};
 use egui_phosphor::regular as icons;
@@ -8,6 +8,7 @@ pub enum TopbarAction {
     NewNote,
     ToggleSidebar,
     TogglePreview,
+    OpenFolder,
 }
 
 pub struct TopbarState {
@@ -17,12 +18,7 @@ pub struct TopbarState {
 }
 
 /// Dessine les boutons et retourne l'action cliquée, s'il y en a une.
-/// `extra` permet aux plugins d'ajouter leurs boutons à gauche de ceux du cœur.
-pub fn show(
-    ui: &mut egui::Ui,
-    state: &TopbarState,
-    extra: impl FnOnce(&mut egui::Ui),
-) -> Option<TopbarAction> {
+pub fn show(ui: &mut egui::Ui, state: &TopbarState) -> Option<TopbarAction> {
     let mut action = None;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -41,8 +37,9 @@ pub fn show(
             // Indicateur « non enregistré » (⌘S pour enregistrer).
             ui.label(RichText::new("●").size(10.0).weak());
         }
-
-        extra(ui);
+        if icon_button(ui, icons::FOLDER_OPEN, false, size).clicked() {
+            action = Some(TopbarAction::OpenFolder);
+        }
     });
     action
 }

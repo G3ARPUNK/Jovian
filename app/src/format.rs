@@ -1,19 +1,11 @@
-//! Plugin Texte : clic droit sur du texte sélectionné → menu flottant pour le mettre en
-//! gras, en italique, en code, en titre ou en sous-titre (syntaxe Markdown).
+//! Mise en forme du texte sélectionné (menu du clic droit de l'éditeur) : gras, italique,
+//! code, titre ou sous-titre, en syntaxe Markdown.
 //! Chaque action est réversible : la réappliquer retire la mise en forme.
 
 use std::ops::Range;
 
-use jovian_plugin_api::{Editor, Plugin, egui};
-
-pub fn plugin() -> Box<dyn Plugin> {
-    Box::new(Texte)
-}
-
-struct Texte;
-
 #[derive(Clone, Copy, Debug)]
-enum Style {
+pub enum Style {
     Bold,
     Italic,
     Code,
@@ -21,7 +13,8 @@ enum Style {
     Subtitle,
 }
 
-const ACTIONS: [(&str, Style); 5] = [
+/// Entrées du menu, dans l'ordre d'affichage.
+pub const ACTIONS: [(&str, Style); 5] = [
     ("Gras", Style::Bold),
     ("Italique", Style::Italic),
     ("Code", Style::Code),
@@ -29,24 +22,8 @@ const ACTIONS: [(&str, Style); 5] = [
     ("Sous-titre", Style::Subtitle),
 ];
 
-impl Plugin for Texte {
-    fn has_editor_menu(&self) -> bool {
-        true
-    }
-
-    fn editor_menu(&mut self, ui: &mut egui::Ui, editor: &mut Editor<'_>) {
-        ui.set_min_width(140.0);
-        for (label, style) in ACTIONS {
-            if ui.button(label).clicked() {
-                apply(editor.text, &mut editor.selection, style);
-                ui.close();
-            }
-        }
-    }
-}
-
 /// Applique (ou retire) `style` sur la sélection `sel` (en octets) et met `sel` à jour.
-fn apply(text: &mut String, sel: &mut Range<usize>, style: Style) {
+pub fn apply(text: &mut String, sel: &mut Range<usize>, style: Style) {
     match style {
         Style::Bold => toggle_inline(text, sel, '*', 2),
         Style::Italic => toggle_inline(text, sel, '*', 1),

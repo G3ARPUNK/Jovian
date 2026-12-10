@@ -1,4 +1,5 @@
-//! Panneau de droite : liste des notes enregistrées.
+//! Panneau de droite : liste des notes enregistrées, avec une croix pour mettre
+//! chaque note à la corbeille.
 
 use std::path::{Path, PathBuf};
 
@@ -6,6 +7,7 @@ use eframe::egui::{
     self, Align, Align2, Color32, CornerRadius, CursorIcon, FontId, Layout, RichText, Role,
     ScrollArea, Sense, Stroke, StrokeKind, TextWrapMode, Vec2, WidgetInfo, WidgetText,
 };
+use egui_phosphor::regular as icons;
 
 use super::{NOTE_BUTTON, TEXT, fonts};
 
@@ -16,23 +18,26 @@ const NOTE_HOVER: Color32 = Color32::from_rgb(0xa2, 0xa2, 0xa2);
 /// Note actuellement ouverte.
 const NOTE_CURRENT: Color32 = Color32::from_rgb(0xb0, 0xb0, 0xb0);
 const NOTE_CURRENT_HOVER: Color32 = Color32::from_rgb(0xc0, 0xc0, 0xc0);
+/// Croix de suppression, au repos et au survol (ou après un échec).
+const DELETE_IDLE: Color32 = Color32::from_rgb(0x8a, 0x8a, 0x8a);
+const DELETE_HOVER: Color32 = Color32::from_rgb(0xe0, 0x70, 0x60);
 
 /// Résultat d'un affichage du panneau.
 #[derive(Default)]
 pub struct SidebarOutput {
     /// Note cliquée, à ouvrir.
     pub clicked: Option<PathBuf>,
-    /// Un plugin a modifié ou supprimé un fichier : la liste est à recharger.
-    pub changed: bool,
+    /// Note dont la croix a été cliquée, à mettre à la corbeille.
+    pub deleted: Option<PathBuf>,
 }
 
-/// Dessine la liste. `extra` permet aux plugins d'ajouter des éléments à droite de chaque
-/// note ; il retourne `true` si le fichier a été modifié ou supprimé.
+/// Dessine la liste. `failed` est la note dont la suppression a échoué : un avertissement
+/// remplace sa croix.
 pub fn show(
     ui: &mut egui::Ui,
     notes: &[crate::notes::NoteEntry],
     current: Option<&Path>,
-    mut extra: impl FnMut(&mut egui::Ui, &Path) -> bool,
+    failed: Option<&Path>,
 ) -> SidebarOutput {
     let mut out = SidebarOutput::default();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
@@ -46,7 +51,10 @@ pub fn show(
             let size = Vec2::new(ui.available_width(), HEIGHT);
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                out.changed |= extra(ui, &note.path);
+                let failed = failed == Some(note.path.as_path());
+                if delete_button(ui, failed).clicked() {
+                    out.deleted = Some(note.path.clone());
+                }
                 if note_button(ui, &note.title, is_current).clicked() {
                     out.clicked = Some(note.path.clone());
                 }
@@ -104,5 +112,26 @@ fn note_button(ui: &mut egui::Ui, title: &str, is_current: bool) -> egui::Respon
             .min;
         ui.painter().galley(pos, galley, Color32::WHITE);
     }
+    response
+}
+
+fn delete_button(ui: &mut egui::Ui, failed: bool) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::click());
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Supprimer la note"));
+    let response = response.on_hover_cursor(CursorIcon::PointingHand);
+
+    let color = if failed || response.hovered() || response.has_focus() {
+        DELETE_HOVER
+    } else {
+        DELETE_IDLE
+    };
+    let icon = if failed { icons::WARNING } else { icons::X };
+    ui.painter().text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        icon,
+        FontId::proportional(18.0),
+        color,
+    );
     response
 }

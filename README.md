@@ -6,9 +6,9 @@
 
 Une app de prise de notes en Markdown, minimaliste et sans distraction, écrite en Rust.
 
-Une page vide, trois boutons en haut à droite (rendu Markdown, liste des notes, nouvelle note) et ⌘S pour enregistrer. Les notes sont de simples fichiers `.md`, rangés dans `~/Documents/Jovian/notes/`. Tout le reste est fait pour être ajouté par des plugins.
+Une page vide, quelques boutons en haut à droite (dossier des notes, rendu Markdown, liste des notes, nouvelle note) et ⌘S pour enregistrer. Les notes sont de simples fichiers `.md`, rangés dans `~/Documents/Jovian/notes/`.
 
-Les plugins se gèrent dans **Jovian → Plugins…** (⌘,). On coche ceux qu'on veut, puis on confirme : l'app se recompile en quelques secondes et se relance. Il faut donc que Rust soit installé (voir ci-dessous) et que le dossier du projet reste à sa place sur la machine.
+Un clic droit sur du texte sélectionné permet de le mettre en gras, en italique, en code, en titre ou en sous-titre. Dans la liste des notes, la croix à droite d'une note la met à la corbeille.
 
 ## Compiler l'app
 

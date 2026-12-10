@@ -1,6 +1,5 @@
 pub mod fonts;
 pub mod markdown;
-pub mod plugins_window;
 pub mod sidebar;
 pub mod topbar;
 
