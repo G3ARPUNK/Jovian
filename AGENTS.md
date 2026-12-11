@@ -13,36 +13,67 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 
 ## Avancement
 
-**MVP : terminé. Système de plugins : retiré. Les trois anciens plugins (Supprimer, Dossier, Texte) sont intégrés à l'app.**
+**MVP : terminé. Système de plugins : retiré (Supprimer, Dossier, Texte intégrés). Thème « Brume jovienne » : fait. Ask Jovian : fait, à valider visuellement.**
 
 | Fonctionnalité | État |
 | --- | --- |
 | Fenêtre sombre, barre de titre intégrée | ✅ |
+| **Thème « Brume jovienne »** (vert comme l'icône) : vapeur animée en fond, polices Nunito + JetBrains Mono, boutons et cartes animés, bulle d'erreur, Markdown restylé (voir « Thème » plus bas) | ✅ (à vérifier visuellement : intensité de la vapeur, fluidité) |
 | Boutons en haut à droite : dossier, MD, panneau des notes, nouvelle note | ✅ |
 | Éditeur de texte Markdown | ✅ |
 | ⌘S : enregistre en `.md` dans `~/Documents/Jovian/notes/` | ✅ |
 | Panneau des notes : liste et réouverture | ✅ |
-| Rendu MD : titres en grand, vrai gras et vrai italique, barré, listes, code, citations | ✅ |
-| Survol des notes du panneau : éclaircissement progressif, curseur main, contour au clavier (Tab) | ✅ |
+| Rendu MD : titres en grand, vrai gras et vrai italique, barré, listes, code, citations, **tableaux** (en-tête vert, alignement `:---:`, colonnes trop larges qui passent à la ligne, défilement horizontal s'il reste trop large) | ✅ (tableaux à vérifier visuellement) |
+| Survol des notes du panneau : éclaircissement, lueur verte et carte qui monte, curseur main, contour au clavier (Tab) | ✅ |
 | Icône de l'app : macOS (`.app`), Windows (`.exe`), Linux (fenêtre) | ✅ |
-| Lenteur quand la souris passe sur les boutons du haut pendant un redimensionnement | ⚠️ infobulles supprimées, à revérifier. Si ça rame encore, piste suivante : passer au rendu `glow` (OpenGL) au lieu de `wgpu`. |
+| Lenteur quand la souris passe sur les boutons du haut pendant un redimensionnement | ⚠️ infobulles supprimées, à revérifier (la vapeur animée redessine maintenant en continu à 30 i/s). Si ça rame : `theme::motion::AMBIENT = false`, puis piste suivante : rendu `glow` (OpenGL) au lieu de `wgpu`. |
 | Menu macOS Jovian : À propos, Masquer, Quitter | ✅ |
-| **Supprimer** : croix à droite de chaque note du panneau, met le fichier à la **corbeille** (récupérable). Si la note ouverte est supprimée, l'éditeur repart d'une note vide. En cas d'échec, un avertissement remplace la croix et l'erreur s'affiche en bas. | ✅ (intégré, à vérifier) |
+| **Ask Jovian** : bouton alien à gauche de MD, panneau à droite (un seul des deux panneaux à la fois) avec un écran d'appel vidéo animé (Jovian derrière une vitre, balayage, parasites, indicateurs), la conversation et un champ de question. Claude reçoit la note en cours avec chaque question. Entrée envoie, Maj+Entrée va à la ligne, bouton Stop pendant la réponse, « Nouvelle conversation ». Les bulles de réponse ont une largeur fixe : un contenu trop large défile à l'intérieur au lieu de déborder. | ✅ (testé de bout en bout avec Claude Code, à vérifier visuellement) |
+| **Supprimer** : croix à droite de chaque note du panneau, met le fichier à la **corbeille** (récupérable). Si la note ouverte est supprimée, l'éditeur repart d'une note vide. En cas d'échec, un avertissement remplace la croix et l'erreur s'affiche dans une bulle en bas. | ✅ (intégré, à vérifier) |
 | **Dossier** : bouton dossier dans la barre du haut, ouvre `~/Documents/Jovian/notes` (Finder, Explorateur, `xdg-open`) | ✅ (intégré, à vérifier) |
 | **Texte** : clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre. Réappliquer retire la mise en forme. Code sur plusieurs lignes → bloc ```. | ✅ (intégré, à vérifier, testé unitairement) |
 | Système de plugins (fenêtre Jovian → Plugins…, recompilation et relance) | 🗑️ retiré : `plugin-api/`, `plugins-host/` et `plugins/` supprimés |
-| Autres idées du plan (claude, thèmes, cloud, share) | ⏳ pas commencées, à intégrer directement dans l'app si on les fait |
+| Autres idées du plan (claude, choix de thèmes, cloud, share) | ⏳ pas commencées, à intégrer directement dans l'app si on les fait |
 
 ## Choix techniques
 
 - Interface : **egui / eframe 0.38**, qui demande Rust 1.95 au minimum. Rendu graphique `wgpu`, le choix par défaut d'eframe.
-- Rendu Markdown : **maison**, avec `pulldown-cmark` (`app/src/ui/markdown.rs`). `egui_commonmark` a été abandonné : dans egui, « strong » change seulement la couleur du texte, donc il ne produit pas de vrai gras.
-- Police : **Helvetica Neue** de macOS (`/System/Library/Fonts/HelveticaNeue.ttc`). Les faces 0 à 3 sont normal, gras, italique et gras italique. Chacune est enregistrée comme une famille egui nommée (`app/src/ui/fonts.rs`). Si le fichier manque, l'app utilise la police par défaut d'egui.
+- Rendu Markdown : **maison**, avec `pulldown-cmark` (`app/src/ui/markdown.rs`). `egui_commonmark` a été abandonné : dans egui, « strong » change seulement la couleur du texte, donc il ne produit pas de vrai gras. Les tableaux (option `ENABLE_TABLES`) sont dessinés à la main (`Renderer::show_table`) : chaque case est mise en page à part, et `column_cap` partage la largeur disponible entre les colonnes trop larges, sans descendre sous 110 px (au-delà, le tableau défile).
+- Polices **embarquées** dans le binaire (`app/assets/fonts/`, licence OFL) : **Nunito** (texte et interface, ronde mais lisible) et **JetBrains Mono** (code). Ce sont des polices variables : egui ne gère pas les graisses, donc chaque graisse (normal 500, gras 800, très gras 900, italiques) est enregistrée comme une famille nommée avec l'axe `wght` fixé par `FontTweak::coords` (`app/src/ui/fonts.rs`). Un test vérifie que le gras est bien plus large que le normal. Avant, c'était Helvetica Neue lue dans le système, absente sous Windows et Linux.
 - Pas d'infobulles : elles faisaient ramer l'app au survol, et le propriétaire n'en veut pas.
 - Pas de système de plugins : il a existé (crates recompilées par l'app elle-même), puis a été retiré pour garder l'app simple. Toutes les fonctionnalités sont dans la crate `jovian` (`app/`), seule membre du workspace.
 - Menu natif macOS avec `muda` (`app/src/menu.rs`). Pas de menu Édition natif : il intercepterait ⌘C et ⌘V avant egui.
 - Corbeille avec la crate `trash`. Sur macOS, elle passe par `NSFileManager` au lieu du Finder (AppleScript), qui demanderait une autorisation (`notes::trash`).
-- Icônes : générées depuis `icon.png` par `scripts/make-icons.sh`. L'icône est intégrée au binaire (`with_icon`), en `.icns` dans `Jovian.app` (`scripts/bundle-macos.sh`) et en `.ico` dans l'exécutable Windows (`app/build.rs` + `winresource`). Les icônes des boutons viennent d'`egui-phosphor`.
+- Icônes : générées depuis `icon.png` par `scripts/make-icons.sh`. L'icône est intégrée au binaire (`with_icon`), en `.icns` dans `Jovian.app` (`scripts/bundle-macos.sh`) et en `.ico` dans l'exécutable Windows (`app/build.rs` + `winresource`). Les icônes des boutons viennent d'`egui-phosphor` (variantes normale et pleine, feature `fill`).
+
+### Thème « Brume jovienne »
+
+Une planète gazeuse verte, comme l'icône. **Toutes les valeurs visuelles** (couleurs, rayons, ombres, durées, tailles de titres) sont dans `app/src/ui/theme.rs` : ne pas coder de couleur ailleurs. `theme::apply` règle aussi les widgets egui standard (menus, boutons, sélection, curseur), qui suivent donc le thème sans retouche.
+
+- **Vapeur** (`ui/vapeur.rs`) : 9 bandes vertes floues en diagonale, qui ondulent et dérivent derrière toute l'interface. Ce sont des `Mesh` aux couleurs de sommet dégradées, sans shader. Redessinées à 30 i/s seulement quand la fenêtre a le focus. Les panneaux sont donc transparents ou semi-transparents. Tout couper : `theme::motion::AMBIENT = false`.
+- **Animations** (`ui/widgets.rs`) : lueur verte au survol, enfoncement et onde lumineuse au clic, pastille lime qui gonfle sur le bouton actif (icône pleine), cartes de notes qui montent au survol et apparaissent l'une après l'autre à l'ouverture du panneau, panneau qui glisse (`Panel::show_collapsible`), contenu qui monte en fondu quand on change de note ou d'affichage, point « non enregistré » qui pulse puis coche après ⌘S, bulle d'erreur qui monte avec un rebond.
+- **Lisibilité** : le test `readable_contrast` calcule le contraste WCAG des paires importantes, y compris le texte posé sur la vapeur la plus claire possible (`vapeur::MAX_ALPHA`). Changer une couleur peut donc faire échouer `cargo test`, c'est voulu.
+- `Id::new` est déprécié dans egui 0.38 : utiliser `Id::unique` (même hachage, stable d'une image à l'autre).
+- **Piège** : le verrou du contexte egui n'est pas réentrant. Ne jamais appeler `ui.input(...)`, `ui.ctx()…` ou `ui.data(...)` **à l'intérieur** d'une fermeture `ui.data_mut(|d| …)` / `ui.input(|i| …)` : l'app se fige (ça a figé chaque clic sur un bouton). Lire les valeurs avant. Le test `click_does_not_freeze` simule de vrais clics pour l'attraper.
+
+### Ask Jovian
+
+`app/src/ask.rs` (logique) et `app/src/ui/ask_panel.rs` (panneau). Pas de clé d'API : l'app lance le **Claude Code installé** sur la machine, avec le compte déjà connecté :
+
+```
+claude -p --output-format stream-json --verbose --include-partial-messages \
+       --tools "" --strict-mcp-config --no-session-persistence --system-prompt <Jovian>
+```
+
+- La note, les échanges précédents et la question sont envoyés sur l'entrée standard (`build_prompt`). La conversation est gardée par l'app et renvoyée à chaque question : aucune session n'est enregistrée dans Claude Code (`--no-session-persistence`) et Claude voit toujours la version actuelle de la note.
+- **Aucun outil** (`--tools ""`) : Claude lit et répond, il ne peut rien modifier. Lancé depuis le dossier des notes.
+- La réponse arrive par morceaux (`content_block_delta` / `text_delta`), lus dans un thread ; la dernière ligne (`"type":"result"`) signale la fin ou une erreur (`parse_line`).
+- Une app lancée depuis le Finder n'a pas le `PATH` du terminal : `find_claude` regarde aussi `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`…
+- Modèle : celui de Claude Code par défaut (`ask::MODEL = None`). Mettre `Some("haiku")` pour des réponses plus rapides.
+- Image : `app/assets/jovian.png` (copie réduite à 640 px de `jovian.png`), chargée en texture avec `eframe::icon_data::from_png_bytes`.
+- Tests : `parses_stream`, `prompt_contains_note_history_and_question`, `panel_renders_in_every_state`, `wide_reply_stays_inside_panel` (le panneau dans tous ses états, sans appeler Claude), et `real_claude_roundtrip`, un **vrai** appel ignoré par défaut : `cargo test -- --ignored`.
+- Débordement : un panneau egui s'élargit tout seul si son contenu est plus large que lui. Chaque réponse est donc dans un `ScrollArea::horizontal` (elle garde la largeur de la bulle et ne défile que si un élément ne peut pas passer à la ligne), et les tableaux ont le leur. Le test `wide_reply_stays_inside_panel` vérifie qu'une réponse très large ne fait pas grandir le panneau.
+- Le champ de l'éditeur ne prend plus le focus tout seul si un autre champ l'a (sinon il volerait celui d'Ask Jovian quand la note est vide).
 
 ### Clic droit de l'éditeur
 
@@ -57,15 +88,20 @@ Le nom vient du premier titre de la note : `# Mon Titre` devient `mon-titre.md`.
 ```
 app/src/main.rs          lancement et configuration de la fenêtre, icône
 app/src/app.rs           écran principal, ⌘S, ouverture, création et suppression des notes, clic droit
+app/src/ask.rs           Ask Jovian : lance Claude Code, lit sa réponse en flux (+ tests)
 app/src/notes.rs         dossier des notes, lecture, écriture, corbeille, ouverture du dossier (+ tests)
 app/src/format.rs        mise en forme Markdown de la sélection : gras, italique, code, titres (+ tests)
 app/src/menu.rs          barre de menus macOS (muda)
+app/src/ui/theme.rs      thème : couleurs, rayons, ombres, durées, style des widgets egui (+ test de contraste)
+app/src/ui/vapeur.rs     vapeur animée en fond (+ test)
+app/src/ui/widgets.rs    composants : bouton icône, carte de note, croix, indicateur d'enregistrement, ligne dégradée
+app/src/ui/ask_panel.rs  panneau Ask Jovian : écran d'appel animé, conversation, saisie (+ test)
 app/src/ui/topbar.rs     barre du haut et ses boutons
-app/src/ui/sidebar.rs    panneau des notes (bouton personnalisé avec survol, croix de suppression)
-app/src/ui/markdown.rs   rendu Markdown
-app/src/ui/fonts.rs      polices (normal, gras, italique)
+app/src/ui/sidebar.rs    panneau des notes
+app/src/ui/markdown.rs   rendu Markdown, tableaux compris (taille normale, ou compacte pour Ask Jovian) (+ test)
+app/src/ui/fonts.rs      polices embarquées et graisses (+ test)
 app/build.rs             icône de l'exécutable Windows
-app/assets/              icônes générées (png, icns, ico)
+app/assets/              icônes générées (png, icns, ico), polices (fonts/, licences OFL), jovian.png (Ask Jovian)
 scripts/make-icons.sh    génère les icônes à partir de icon.png
 scripts/bundle-macos.sh  crée Jovian.app
 ```

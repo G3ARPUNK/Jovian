@@ -10,6 +10,8 @@ Une page vide, quelques boutons en haut à droite (dossier des notes, rendu Mark
 
 Un clic droit sur du texte sélectionné permet de le mettre en gras, en italique, en code, en titre ou en sous-titre. Dans la liste des notes, la croix à droite d'une note la met à la corbeille.
 
+Le bouton **Ask Jovian** (l'alien) ouvre un appel vidéo cosmique avec Jovian : on lui pose des questions sur la note en cours, et Claude répond. Il faut que [Claude Code](https://claude.com/claude-code) soit installé et connecté (lancer `claude` une fois dans un terminal).
+
 ## Compiler l'app
 
 **Prérequis** : installer Rust 1.95 ou plus récent avec [rustup](https://rustup.rs) :

@@ -1,0 +1,572 @@
+//! Panneau « Ask Jovian » : un appel vidéo cosmique avec Jovian, la conversation, et un
+//! champ pour poser une question sur la note en cours (voir `crate::ask`).
+
+use eframe::egui::{
+    self, Align, Align2, Color32, ColorImage, CornerRadius, FontFamily, FontId, Frame, Key, Layout,
+    Margin, Modifiers, Pos2, Rect, RichText, ScrollArea, Shape, Stroke, StrokeKind, TextEdit,
+    TextureHandle, TextureOptions, Vec2, epaint::RectShape,
+};
+use egui_phosphor::regular as icons;
+
+use super::theme::{self, motion, radius};
+use super::{markdown, widgets};
+use crate::ask::{Ask, Reply};
+
+const JOVIAN: &[u8] = include_bytes!("../../assets/jovian.png");
+/// Hauteur de la zone de saisie, en bas du panneau.
+const INPUT_HEIGHT: f32 = 92.0;
+
+/// Ce que fait Jovian : l'écran s'anime différemment.
+#[derive(Clone, Copy, PartialEq)]
+enum Activity {
+    Idle,
+    /// Question envoyée, la réponse n'a pas commencé : le signal se cherche.
+    Listening,
+    /// La réponse arrive.
+    Speaking,
+}
+
+#[derive(Default)]
+pub struct AskPanel {
+    ask: Ask,
+    input: String,
+    texture: Option<TextureHandle>,
+}
+
+impl AskPanel {
+    /// Dessine le panneau. `note` et `title` : la note ouverte, envoyée avec la question.
+    pub fn show(&mut self, ui: &mut egui::Ui, note: &str, title: Option<&str>) {
+        let activity = match self.ask.exchanges.last() {
+            Some(e) if self.ask.busy() => {
+                if e.reply.lock().is_ok_and(|r| r.text.is_empty()) {
+                    Activity::Listening
+                } else {
+                    Activity::Speaking
+                }
+            }
+            _ => Activity::Idle,
+        };
+
+        // Écran de l'appel.
+        let width = ui.available_width();
+        let (rect, _) =
+            ui.allocate_exact_size(Vec2::new(width, width * 0.68), egui::Sense::hover());
+        let texture = self.texture(ui.ctx()).clone();
+        screen(ui, rect, &texture, activity);
+        ui.add_space(8.0);
+
+        // Conversation.
+        let height = (ui.available_height() - INPUT_HEIGHT).max(60.0);
+        ScrollArea::vertical()
+            .max_height(height)
+            .min_scrolled_height(height)
+            .auto_shrink([false, false])
+            .stick_to_bottom(true)
+            .show(ui, |ui| self.conversation(ui));
+
+        // Saisie.
+        ui.add_space(6.0);
+        self.input_row(ui, note, title);
+    }
+
+    fn texture(&mut self, ctx: &egui::Context) -> &TextureHandle {
+        self.texture.get_or_insert_with(|| {
+            let image = eframe::icon_data::from_png_bytes(JOVIAN)
+                .map(|i| {
+                    ColorImage::from_rgba_unmultiplied(
+                        [i.width as usize, i.height as usize],
+                        &i.rgba,
+                    )
+                })
+                .unwrap_or_else(|_| ColorImage::filled([1, 1], theme::CARD));
+            ctx.load_texture("jovian", image, TextureOptions::LINEAR)
+        })
+    }
+
+    fn conversation(&mut self, ui: &mut egui::Ui) {
+        ui.spacing_mut().item_spacing.y = 10.0;
+        if self.ask.exchanges.is_empty() {
+            ui.add_space(6.0);
+            ui.vertical_centered(|ui| {
+                ui.label(
+                    RichText::new("Canal ouvert. Pose une question sur ta note :\nJovian la voit en même temps que toi.")
+                        .size(14.5)
+                        .color(theme::TEXT_DIM),
+                );
+            });
+            return;
+        }
+        let time = ui.input(|i| i.time);
+        for (i, exchange) in self.ask.exchanges.iter().enumerate() {
+            question_bubble(ui, &exchange.question);
+            let reply = exchange.reply.lock().map(|r| r.clone()).unwrap_or_default();
+            answer_bubble(ui, i, &reply, time);
+        }
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let clear = ui.add(
+                    egui::Button::new(
+                        RichText::new(format!(
+                            "{}  Nouvelle conversation",
+                            icons::ARROWS_CLOCKWISE
+                        ))
+                        .size(13.0)
+                        .color(theme::TEXT_FAINT),
+                    )
+                    .frame(false),
+                );
+                if clear.clicked() {
+                    self.ask.clear();
+                }
+            });
+        });
+    }
+
+    fn input_row(&mut self, ui: &mut egui::Ui, note: &str, title: Option<&str>) {
+        let id = ui.scope_id().with("ask-input");
+        // Entrée envoie, Maj+Entrée va à la ligne. La touche est retirée avant que le
+        // champ ne la voie (sinon il insérerait un retour à la ligne).
+        let focused = ui.memory(|m| m.has_focus(id));
+        let enter = focused && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+        let busy = self.ask.busy();
+
+        let mut send = enter;
+        Frame::new()
+            .fill(theme::CARD)
+            .stroke(Stroke::new(
+                1.0,
+                if focused {
+                    theme::ACCENT_DEEP
+                } else {
+                    theme::BORDER
+                },
+            ))
+            .corner_radius(CornerRadius::same(radius::LG))
+            .inner_margin(Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_min_height(INPUT_HEIGHT - 30.0);
+                ui.horizontal_top(|ui| {
+                    let edit = TextEdit::multiline(&mut self.input)
+                        .id(id)
+                        .frame(Frame::NONE)
+                        .font(FontId::new(15.5, FontFamily::Proportional))
+                        .text_color(theme::TEXT)
+                        .hint_text(RichText::new("Demande à Jovian…").color(theme::TEXT_FAINT))
+                        .desired_rows(2)
+                        .desired_width(ui.available_width() - 44.0);
+                    ui.add(edit);
+                    ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                        let icon = if busy {
+                            icons::STOP
+                        } else {
+                            icons::PAPER_PLANE_RIGHT
+                        };
+                        if widgets::icon_button(ui, icon, busy).clicked() {
+                            if busy {
+                                self.ask.stop();
+                            } else {
+                                send = true;
+                            }
+                        }
+                    });
+                });
+            });
+
+        if send && !busy && !self.input.trim().is_empty() {
+            let question = std::mem::take(&mut self.input).trim().to_owned();
+            self.ask.send(question, note, title, ui.ctx());
+        }
+    }
+}
+
+fn question_bubble(ui: &mut egui::Ui, text: &str) {
+    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+        Frame::new()
+            .fill(theme::CARD_CURRENT)
+            .corner_radius(CornerRadius {
+                nw: radius::LG,
+                ne: radius::SM / 2,
+                sw: radius::LG,
+                se: radius::LG,
+            })
+            .inner_margin(Margin::symmetric(12, 8))
+            .show(ui, |ui| {
+                ui.set_max_width(ui.available_width() * 0.85);
+                ui.label(RichText::new(text).size(15.0).color(theme::TEXT));
+            });
+    });
+}
+
+/// `index` : rang de la réponse dans la conversation (identifiant de sa zone de défilement).
+fn answer_bubble(ui: &mut egui::Ui, index: usize, reply: &Reply, time: f64) {
+    Frame::new()
+        .fill(theme::CARD)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(CornerRadius {
+            nw: radius::SM / 2,
+            ne: radius::LG,
+            sw: radius::LG,
+            se: radius::LG,
+        })
+        .inner_margin(Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(format!("{}  JOVIAN", icons::ALIEN))
+                    .font(FontId::new(11.5, FontFamily::Monospace))
+                    .color(theme::ACCENT),
+            );
+            if !reply.text.is_empty() {
+                // La bulle garde la largeur du panneau : un élément trop large (long tableau…)
+                // défile à l'intérieur au lieu de la faire déborder.
+                ScrollArea::horizontal()
+                    .id_salt(("reply", index))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| markdown::show_compact(ui, &reply.text));
+            } else if !reply.done {
+                // Points qui clignotent en attendant le premier mot.
+                let n = (time * 3.0) as usize % 4;
+                ui.label(
+                    RichText::new(format!("Réception du signal{}", ".".repeat(n)))
+                        .size(14.5)
+                        .color(theme::TEXT_DIM),
+                );
+            }
+            if let Some(error) = &reply.error {
+                ui.label(
+                    RichText::new(format!("{}  {error}", icons::WARNING_CIRCLE))
+                        .size(14.0)
+                        .color(theme::DANGER),
+                );
+            } else if reply.stopped {
+                ui.label(
+                    RichText::new("Transmission interrompue.")
+                        .size(13.0)
+                        .color(theme::TEXT_FAINT),
+                );
+            }
+        });
+}
+
+/// Nombre pseudo-aléatoire entre 0 et 1 (bruit de l'écran, sans dépendance).
+fn noise(seed: u32) -> f32 {
+    let mut x = seed.wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
+    x ^= x >> 15;
+    x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12;
+    (x & 0xFFFF) as f32 / 65535.0
+}
+
+/// L'écran de l'appel : Jovian derrière une vitre, avec lignes de balayage, parasites,
+/// vignettage et indicateurs. Il s'anime selon `activity`.
+fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Activity) {
+    let ctx = ui.ctx().clone();
+    let time = ctx.input(|i| i.time);
+    let t = time as f32;
+    let painter = ui.painter();
+    let live = ctx.animate_bool_with_time(
+        egui::Id::unique("ask-live"),
+        activity != Activity::Idle,
+        motion::SLOW,
+    );
+
+    // Boîtier et lueur (plus forte quand Jovian parle).
+    let outer = CornerRadius::same(radius::XL);
+    let pulse = 0.5 + 0.5 * (t * 2.2).sin();
+    painter.add(theme::glow(0.35 + live * (0.4 + 0.25 * pulse)).as_shape(rect, outer));
+    painter.rect_filled(rect, outer, theme::CARD);
+    painter.rect_stroke(
+        rect,
+        outer,
+        Stroke::new(1.0, theme::BORDER),
+        StrokeKind::Inside,
+    );
+    let screen = rect.shrink(7.0);
+    let inner = CornerRadius::same(radius::LG);
+
+    // Image « cover » qui respire lentement, avec un léger panoramique.
+    let size = texture.resolution_vec2();
+    let zoom = 1.06 + 0.025 * (t * 0.45).sin();
+    let (sw, sh) = (screen.width(), screen.height());
+    let scale = (sw / size.x).max(sh / size.y) * zoom;
+    let uv_size = Vec2::new(sw / (size.x * scale), sh / (size.y * scale));
+    let pan = Vec2::new(0.015 * (t * 0.23).sin(), 0.012 * (t * 0.31).cos());
+    let uv_center = Pos2::new(0.5, 0.42) + pan;
+    let uv = Rect::from_center_size(uv_center, uv_size);
+    // Teinte verte, et l'image s'assombrit un peu quand le signal se cherche.
+    let dim = if activity == Activity::Listening {
+        0.75 + 0.15 * (t * 9.0).sin().abs()
+    } else {
+        1.0
+    };
+    let tint = Color32::from_rgb(190, 255, 175).gamma_multiply(dim);
+    painter.add(Shape::Rect(
+        RectShape::filled(screen, inner, tint).with_texture(texture.id(), uv),
+    ));
+
+    let clip = painter.with_clip_rect(screen);
+
+    // Parasites quand le signal se cherche : bandes de l'image décalées.
+    if activity == Activity::Listening {
+        let frame = (time * 14.0) as u32;
+        for k in 0..3 {
+            let y = screen.top() + noise(frame * 7 + k) * sh;
+            let h = 4.0 + noise(frame * 13 + k) * 14.0;
+            let shift = (noise(frame * 31 + k) - 0.5) * 0.08;
+            let strip = Rect::from_min_size(Pos2::new(screen.left(), y), Vec2::new(sw, h));
+            let fy = (y - screen.top()) / sh;
+            let strip_uv = Rect::from_min_size(
+                Pos2::new(uv.left() + shift, uv.top() + fy * uv.height()),
+                Vec2::new(uv.width(), h / sh * uv.height()),
+            );
+            clip.add(Shape::Rect(
+                RectShape::filled(strip, 0, tint).with_texture(texture.id(), strip_uv),
+            ));
+        }
+    }
+
+    // Lignes de balayage qui défilent doucement.
+    let roll = (t * 12.0) % 3.0;
+    let mut y = screen.top() + roll;
+    while y < screen.bottom() {
+        clip.hline(
+            screen.x_range(),
+            y,
+            Stroke::new(1.0, Color32::from_black_alpha(45)),
+        );
+        y += 3.0;
+    }
+
+    // Bande d'interférence qui descend toutes les quelques secondes.
+    let period = if activity == Activity::Listening {
+        1.6
+    } else {
+        5.0
+    };
+    let p = (t / period).fract() * 1.4 - 0.2;
+    let band = Rect::from_min_size(
+        Pos2::new(screen.left(), screen.top() + p * sh),
+        Vec2::new(sw, sh * 0.18),
+    );
+    widgets::fade_rect(&clip, band, theme::ACCENT_BRIGHT, &[0.0, 0.14, 0.0], true);
+
+    // Vignettage : bords assombris.
+    let edge = sh * 0.22;
+    let black = Color32::BLACK;
+    widgets::fade_rect(
+        &clip,
+        Rect::from_min_size(screen.min, Vec2::new(sw, edge)),
+        black,
+        &[0.55, 0.0],
+        true,
+    );
+    widgets::fade_rect(
+        &clip,
+        Rect::from_min_size(
+            Pos2::new(screen.left(), screen.bottom() - edge),
+            Vec2::new(sw, edge),
+        ),
+        black,
+        &[0.0, 0.7],
+        true,
+    );
+    widgets::fade_rect(
+        &clip,
+        Rect::from_min_size(screen.min, Vec2::new(edge, sh)),
+        black,
+        &[0.45, 0.0],
+        false,
+    );
+    widgets::fade_rect(
+        &clip,
+        Rect::from_min_size(
+            Pos2::new(screen.right() - edge, screen.top()),
+            Vec2::new(edge, sh),
+        ),
+        black,
+        &[0.0, 0.45],
+        false,
+    );
+    painter.rect_stroke(
+        screen,
+        inner,
+        Stroke::new(1.0, theme::ACCENT.gamma_multiply(0.25 + 0.35 * live)),
+        StrokeKind::Inside,
+    );
+
+    // Indicateurs.
+    let mono = |size| FontId::new(size, FontFamily::Monospace);
+    let pad = 12.0;
+    // « EN DIRECT » avec un point qui clignote.
+    let dot = Pos2::new(screen.left() + pad + 4.0, screen.top() + pad + 6.0);
+    let blink = 0.55 + 0.45 * (t * 3.0).sin();
+    painter.circle_filled(dot, 4.0, theme::DANGER.gamma_multiply(blink));
+    painter.text(
+        dot + Vec2::new(10.0, 0.0),
+        Align2::LEFT_CENTER,
+        "EN DIRECT",
+        mono(11.0),
+        theme::TEXT,
+    );
+    // Barres de signal : elles se cherchent pendant l'écoute.
+    let lit = match activity {
+        Activity::Listening => 1 + (time * 5.0) as usize % 4,
+        _ => 4,
+    };
+    for i in 0..4 {
+        let h = 4.0 + 3.0 * i as f32;
+        let x = screen.right() - pad - (3 - i) as f32 * 6.0 - 4.0;
+        let bar = Rect::from_min_max(
+            Pos2::new(x, screen.top() + pad + 12.0 - h),
+            Pos2::new(x + 4.0, screen.top() + pad + 12.0),
+        );
+        let color = if i < lit {
+            theme::ACCENT_BRIGHT
+        } else {
+            theme::TEXT.gamma_multiply(0.25)
+        };
+        painter.rect_filled(bar, CornerRadius::same(1), color);
+    }
+    // Nom du canal, et ondes sonores quand Jovian parle.
+    let label = match activity {
+        Activity::Idle => "JOVIAN · CANAL 7",
+        Activity::Listening => "RÉCEPTION…",
+        Activity::Speaking => "JOVIAN PARLE",
+    };
+    painter.text(
+        Pos2::new(screen.left() + pad, screen.bottom() - pad),
+        Align2::LEFT_BOTTOM,
+        label,
+        mono(11.0),
+        theme::TEXT,
+    );
+    let wave_base = Pos2::new(screen.right() - pad, screen.bottom() - pad);
+    for i in 0..7 {
+        let amp = if activity == Activity::Speaking {
+            0.25 + 0.75 * (0.5 + 0.5 * (t * (7.0 + i as f32 * 1.7) + i as f32).sin())
+        } else {
+            0.15
+        };
+        let h = 3.0 + 13.0 * amp;
+        let x = wave_base.x - (6 - i) as f32 * 5.0 - 3.0;
+        let bar = Rect::from_min_max(
+            Pos2::new(x, wave_base.y - h),
+            Pos2::new(x + 3.0, wave_base.y),
+        );
+        painter.rect_filled(
+            bar,
+            CornerRadius::same(1),
+            theme::ACCENT.gamma_multiply(0.9),
+        );
+    }
+
+    // L'écran bouge en continu : 30 images par seconde suffisent.
+    ctx.request_repaint_after(std::time::Duration::from_millis(1000 / motion::AMBIENT_FPS));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    use eframe::egui::{Context, RawInput};
+
+    use super::*;
+    use crate::ask::Exchange;
+
+    /// Dessine le panneau dans ses trois états (sans appeler Claude) : ni blocage ni panique.
+    #[test]
+    fn panel_renders_in_every_state() {
+        let (done, wait) = mpsc::channel();
+        std::thread::spawn(move || {
+            let ctx = Context::default();
+            ctx.set_fonts(super::super::fonts::definitions());
+            let mut panel = AskPanel::default();
+            let states = [
+                None,
+                Some(Reply::default()),
+                Some(Reply {
+                    text: "**Bonjour** terrien\n\n- un\n- deux".into(),
+                    ..Default::default()
+                }),
+                Some(Reply {
+                    error: Some("introuvable".into()),
+                    done: true,
+                    ..Default::default()
+                }),
+            ];
+            for reply in states {
+                panel.ask = Ask::default();
+                if let Some(reply) = reply {
+                    panel.ask.exchanges.push(Exchange {
+                        question: "Que penses-tu de ma note ?".into(),
+                        reply: Arc::new(Mutex::new(reply)),
+                    });
+                }
+                for _ in 0..3 {
+                    let mut output = ctx.run_ui(RawInput::default(), |ui| {
+                        panel.show(ui, "# Note\ntexte", Some("Note"));
+                    });
+                    output.textures_delta.clear();
+                }
+            }
+            done.send(()).unwrap();
+        });
+        wait.recv_timeout(Duration::from_secs(10))
+            .expect("le panneau Ask Jovian s'est figé");
+    }
+
+    /// Une réponse trop large (tableau de 8 colonnes, longue ligne de code) ne fait ni
+    /// grandir le panneau ni sortir du texte de la bulle.
+    #[test]
+    fn wide_reply_stays_inside_panel() {
+        use eframe::egui::{Panel, Pos2, Shape};
+
+        let wide = format!(
+            "| {} |\n|{}\n| {} |\n\n```\n{}\n```",
+            ["Colonne"; 8].join(" | "),
+            "---|".repeat(8),
+            ["Hydrogène très abondant"; 8].join(" | "),
+            "x".repeat(300),
+        );
+        let ctx = Context::default();
+        ctx.set_fonts(super::super::fonts::definitions());
+        let mut panel = AskPanel::default();
+        panel.ask.exchanges.push(Exchange {
+            question: "Un tableau ?".into(),
+            reply: Arc::new(Mutex::new(Reply {
+                text: wide,
+                done: true,
+                ..Default::default()
+            })),
+        });
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
+        for _ in 0..4 {
+            let input = RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut width = 0.0;
+            let mut output = ctx.run_ui(input, |ui| {
+                width = Panel::right("ask")
+                    .resizable(true)
+                    .default_size(300.0)
+                    .size_range(280.0..=560.0)
+                    .show(ui, |ui| panel.show(ui, "", None))
+                    .response
+                    .rect
+                    .width();
+            });
+            output.textures_delta.clear();
+            assert_eq!(width, 300.0, "le panneau a grandi");
+            for clipped in &output.shapes {
+                if let Shape::Text(text) = &clipped.shape {
+                    let visible = text.visual_bounding_rect().intersect(clipped.clip_rect);
+                    if visible.is_positive() {
+                        assert!(visible.max.x <= screen.max.x + 0.5, "{visible:?}");
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,19 +1,23 @@
 //! Barre du haut : les boutons, alignés à droite.
 
-use eframe::egui::{self, Align, Button, Layout, RichText, Vec2};
+use eframe::egui::{self, Align, Layout};
 use egui_phosphor::regular as icons;
+
+use super::widgets::{icon_button, save_indicator};
 
 /// Action déclenchée par un bouton de la barre.
 pub enum TopbarAction {
     NewNote,
     ToggleSidebar,
     TogglePreview,
+    ToggleAsk,
     OpenFolder,
 }
 
 pub struct TopbarState {
     pub preview: bool,
     pub sidebar_open: bool,
+    pub ask_open: bool,
     pub dirty: bool,
 }
 
@@ -22,33 +26,25 @@ pub fn show(ui: &mut egui::Ui, state: &TopbarState) -> Option<TopbarAction> {
     let mut action = None;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
-        let size = Vec2::new(32.0, 24.0);
 
-        if icon_button(ui, icons::NOTE_PENCIL, false, size).clicked() {
+        if icon_button(ui, icons::NOTE_PENCIL, false).clicked() {
             action = Some(TopbarAction::NewNote);
         }
-        if icon_button(ui, icons::SIDEBAR_SIMPLE, state.sidebar_open, size).clicked() {
+        if icon_button(ui, icons::SIDEBAR_SIMPLE, state.sidebar_open).clicked() {
             action = Some(TopbarAction::ToggleSidebar);
         }
-        if icon_button(ui, "MD", state.preview, size).clicked() {
+        if icon_button(ui, "MD", state.preview).clicked() {
             action = Some(TopbarAction::TogglePreview);
         }
-        if state.dirty {
-            // Indicateur « non enregistré » (⌘S pour enregistrer).
-            ui.label(RichText::new("●").size(10.0).weak());
+        // Ask Jovian : appel vidéo avec Jovian (Claude) sur la note en cours.
+        if icon_button(ui, icons::ALIEN, state.ask_open).clicked() {
+            action = Some(TopbarAction::ToggleAsk);
         }
-        if icon_button(ui, icons::FOLDER_OPEN, false, size).clicked() {
+        // Point « non enregistré » (⌘S pour enregistrer), puis coche après l'enregistrement.
+        save_indicator(ui, state.dirty);
+        if icon_button(ui, icons::FOLDER_OPEN, false).clicked() {
             action = Some(TopbarAction::OpenFolder);
         }
     });
     action
-}
-
-fn icon_button(ui: &mut egui::Ui, label: &str, selected: bool, size: Vec2) -> egui::Response {
-    ui.add(
-        Button::new(RichText::new(label).size(15.0))
-            .selected(selected)
-            .min_size(size)
-            .corner_radius(8.0),
-    )
 }
