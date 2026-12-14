@@ -185,6 +185,30 @@ pub fn note_card(ui: &mut egui::Ui, title: &str, is_current: bool, height: f32) 
     response
 }
 
+/// Champ de renommage, à la place de la carte d'une note : même taille, liseré vert.
+pub fn rename_field(ui: &mut egui::Ui, text: &mut String, height: f32) -> egui::Response {
+    let r = CornerRadius::same(radius::LG);
+    egui::Frame::new()
+        .fill(theme::CARD_HOVER)
+        .stroke(Stroke::new(1.5, theme::ACCENT))
+        .corner_radius(r)
+        .inner_margin(egui::Margin::symmetric(14, 0))
+        .show(ui, |ui| {
+            ui.set_min_size(Vec2::new(ui.available_width(), height));
+            ui.centered_and_justified(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(text)
+                        .frame(egui::Frame::NONE)
+                        .font(FontId::new(16.5, fonts::bold()))
+                        .text_color(theme::TEXT)
+                        .align(Align2::CENTER_CENTER),
+                )
+            })
+            .inner
+        })
+        .inner
+}
+
 /// Croix de suppression d'une note : au survol, une pastille rouge apparaît sous une
 /// croix plus épaisse.
 /// `failed` : la dernière suppression a échoué, un avertissement remplace la croix.

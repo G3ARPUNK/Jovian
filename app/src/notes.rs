@@ -99,6 +99,46 @@ pub fn trash(path: &Path) -> Result<(), trash::Error> {
     }
 }
 
+/// Renomme une note : son premier titre devient `title` (ajouté en haut s'il n'y en a
+/// pas) et le fichier prend le nom qui en découle (`Mon Titre` → `mon-titre.md`), dans le
+/// même dossier. Retourne le nouveau chemin.
+pub fn rename(path: &Path, title: &str) -> io::Result<PathBuf> {
+    let title = title.trim();
+    let base = slugify(title);
+    if base.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "le nom doit contenir au moins une lettre ou un chiffre",
+        ));
+    }
+    let text = fs::read_to_string(path)?;
+    fs::write(path, set_heading(&text, title))?;
+    let dir = path.parent().unwrap_or(Path::new("."));
+    let new = unique_path(dir, &base, Some(path));
+    if new != path {
+        fs::rename(path, &new)?;
+    }
+    Ok(new)
+}
+
+/// `text` avec `title` comme premier titre : le texte du premier titre est remplacé
+/// (son niveau est gardé), ou `# title` est ajouté en haut s'il n'y a pas de titre.
+pub fn set_heading(text: &str, title: &str) -> String {
+    let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    let found = lines.iter_mut().find(|l| l.trim_start().starts_with('#'));
+    if let Some(line) = found {
+        let indent = line.len() - line.trim_start().len();
+        let hashes = line[indent..].chars().take_while(|&c| c == '#').count();
+        *line = format!("{}{} {title}", &line[..indent], "#".repeat(hashes));
+        return lines.join("\n");
+    }
+    if text.is_empty() {
+        format!("# {title}\n")
+    } else {
+        format!("# {title}\n\n{text}")
+    }
+}
+
 /// Premier titre `#` (n'importe quel niveau) du texte, sans les `#`.
 pub fn first_heading(text: &str) -> Option<String> {
     text.lines()
@@ -137,10 +177,15 @@ fn new_path(text: &str) -> PathBuf {
                 .unwrap_or(0);
             format!("note-{secs}")
         });
-    let dir = notes_dir();
+    unique_path(&notes_dir(), &base, None)
+}
+
+/// `dir/base.md`, ou `base-2.md`, `base-3.md`… si le nom est déjà pris par un autre
+/// fichier que `except` (la note qu'on renomme garde son nom s'il ne change pas).
+fn unique_path(dir: &Path, base: &str, except: Option<&Path>) -> PathBuf {
     let mut candidate = dir.join(format!("{base}.md"));
     let mut n = 2;
-    while candidate.exists() {
+    while candidate.exists() && except != Some(candidate.as_path()) {
         candidate = dir.join(format!("{base}-{n}.md"));
         n += 1;
     }
@@ -158,5 +203,45 @@ mod tests {
         assert_eq!(slugify("Mon Titre: été 2026 !"), "mon-titre-été-2026");
         assert_eq!(first_heading("pas de titre"), None);
         assert_eq!(first_heading("#   "), None);
+    }
+
+    #[test]
+    fn set_heading_replaces_or_adds() {
+        assert_eq!(
+            set_heading("intro\n## Vieux\ntexte", "Neuf"),
+            "intro\n## Neuf\ntexte"
+        );
+        assert_eq!(set_heading("du texte", "Neuf"), "# Neuf\n\ndu texte");
+        assert_eq!(set_heading("", "Neuf"), "# Neuf\n");
+    }
+
+    #[test]
+    fn rename_moves_file_and_changes_title() {
+        let dir = std::env::temp_dir().join(format!("jovian-rename-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let old = dir.join("vieux.md");
+        fs::write(&old, "# Vieux\ncontenu").unwrap();
+        fs::write(dir.join("pris.md"), "autre").unwrap();
+
+        // Nouveau nom : le fichier est déplacé, le titre change, le contenu reste.
+        let new = rename(&old, "Mon Nouveau Nom").unwrap();
+        assert_eq!(new, dir.join("mon-nouveau-nom.md"));
+        assert!(!old.exists());
+        assert_eq!(
+            fs::read_to_string(&new).unwrap(),
+            "# Mon Nouveau Nom\ncontenu"
+        );
+
+        // Même nom de fichier (seule la casse change) : la note garde son fichier.
+        assert_eq!(rename(&new, "mon nouveau NOM").unwrap(), new);
+        // Nom déjà pris par une autre note : suffixe -2, l'autre note n'est pas touchée.
+        let other = rename(&new, "Pris").unwrap();
+        assert_eq!(other, dir.join("pris-2.md"));
+        assert_eq!(fs::read_to_string(dir.join("pris.md")).unwrap(), "autre");
+        // Nom vide : refusé, rien ne bouge.
+        assert!(rename(&other, "  !! ").is_err());
+        assert!(other.exists());
+
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

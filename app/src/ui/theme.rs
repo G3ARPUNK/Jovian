@@ -54,6 +54,9 @@ pub const CODE_BG: Color32 = Color32::from_rgb(0x0f, 0x17, 0x0a);
 pub const CODE_TEXT: Color32 = Color32::from_rgb(0xc5, 0xe3, 0x9a);
 pub const DANGER: Color32 = Color32::from_rgb(0xf0, 0x7a, 0x62);
 pub const DANGER_BG: Color32 = Color32::from_rgb(0x2c, 0x14, 0x0e);
+/// Lignes ajoutées par Jovian (texte `ACCENT_BRIGHT`) ; les lignes retirées sont en
+/// `DANGER` sur `DANGER_BG`.
+pub const ADDED_BG: Color32 = Color32::from_rgb(0x1a, 0x2e, 0x0a);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x8c, 0xc2, 0x1a, 0x5a);
 
 // ---------------------------------------------------------------------------
@@ -254,6 +257,7 @@ mod tests {
             ("icône / accent", ON_ACCENT, ACCENT, 4.5),
             ("accent / barre", ACCENT, over(BAR, bg), 4.5),
             ("erreur", DANGER, DANGER_BG, 4.5),
+            ("ligne ajoutée", ACCENT_BRIGHT, ADDED_BG, 4.5),
         ];
         for (name, fg, bg, min) in cases {
             let c = contrast(fg, bg);

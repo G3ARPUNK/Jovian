@@ -5,8 +5,9 @@
 //! reçoit sur son entrée la note et l'historique de la conversation, et renvoie sa
 //! réponse en flux JSON (`stream-json`), lu morceau par morceau dans un thread.
 //!
-//! Claude n'a **aucun outil** (`--tools ""`) : il lit la note qu'on lui donne et
-//! répond, il ne peut ni modifier de fichier ni lancer de commande.
+//! Claude n'a **aucun outil** (`--tools ""`) : il ne peut ni toucher aux fichiers ni lancer
+//! de commande. Pour modifier la note, il écrit des blocs `<modif>` dans sa réponse, que
+//! l'app applique au texte de l'éditeur (`crate::note_edit`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -19,12 +20,37 @@ use eframe::egui;
 /// Ex. `Some("haiku")` pour des réponses plus rapides.
 const MODEL: Option<&str> = Some("sonnet"); // ou "sonnet", "opus"
 
-/// Personnalité et consignes de Jovian.
-const SYSTEM_PROMPT: &str = "Tu est un assistant dans mon app de note privée apellée Jovian. Tu aides la personne \
-à réfléchir à la note qu'elle est en train d'écrire : réponds aux questions, explique, \
-résume, propose des idées ou des corrections. Réponds en français (sauf si on te parle une \
-autre langue), de façon concise et chaleureuse, Tu dois utiliser du Markdown simple (listes, gras, code). Tu ne peux pas modifier \
-la note toi-même : si tu proposes un changement, écris le texte à copier.";
+/// Personnalité et consignes de Jovian, dont le format des modifications de la note
+/// (voir `crate::note_edit`).
+const SYSTEM_PROMPT: &str = "(contexte rp)Tu es Jovian, un extraterrestre vert qui vit sur une planète verte apellée du même nom. (utilité) tu est un assistant dans mon app de notes privée. Tu aides \
+la personne à réfléchir à la note qu'elle est en train d'écrire : réponds aux questions, \
+explique, résume, propose des idées ou des corrections. Réponds en français (sauf si on te \
+parle une autre langue), de façon concise et chaleureuse, en Markdown simple (listes, gras, \
+code).
+
+Tu peux modifier la note ouverte, mais seulement quand on te le demande (ajouter, supprimer, \
+corriger, compléter, réécrire…). Pour cela, écris dans ta réponse un ou plusieurs blocs comme \
+celui-ci, que l'app applique directement à la note :
+
+<modif>
+<avant>
+passage exact de la note
+</avant>
+<apres>
+nouveau texte
+</apres>
+</modif>
+
+Règles :
+- <avant> est une copie exacte (espaces, ponctuation et Markdown compris) d'un passage court \
+mais unique de la note. Il est remplacé par <apres>.
+- Pour supprimer un passage : <apres> vide. Pour ajouter à la fin de la note : <avant> vide. \
+Pour insérer ailleurs : mets dans <avant> la ligne qui précède et répète-la au début de <apres>.
+- Pour réécrire toute la note : <reecrire>nouvelle note complète</reecrire>.
+- Les blocs sont affichés à la personne sous forme de résumé des changements : ajoute juste \
+une phrase courte pour dire ce que tu as fait, sans recopier le texte modifié.
+- N'utilise jamais ces balises pour autre chose, et ne modifie pas la note si on te pose \
+seulement une question.";
 
 /// Réponse en cours ou terminée.
 #[derive(Clone, Default)]
@@ -39,6 +65,50 @@ pub struct Reply {
 pub struct Exchange {
     pub question: String,
     pub reply: Arc<Mutex<Reply>>,
+    /// Modifications de la note contenues dans la réponse (voir `crate::note_edit`).
+    pub edit: EditState,
+}
+
+impl Exchange {
+    pub fn new(question: String, reply: Arc<Mutex<Reply>>) -> Self {
+        Self {
+            question,
+            reply,
+            edit: EditState::default(),
+        }
+    }
+}
+
+/// Ce que la réponse a changé dans la note, pour l'afficher et pouvoir l'annuler.
+#[derive(Default)]
+pub struct EditState {
+    /// La réponse est terminée et ses modifications ont été appliquées (ou ignorées).
+    pub processed: bool,
+    /// Un résultat par bloc de modification (passage introuvable…).
+    pub results: Vec<Result<(), String>>,
+    /// Note avant et juste après les modifications (`None` si rien n'a changé).
+    pub before: Option<String>,
+    pub after: Option<String>,
+    /// Modifications annulées par l'utilisateur.
+    pub undone: bool,
+}
+
+impl EditState {
+    /// On peut annuler tant que la note n'a pas changé depuis (sinon on effacerait ce qui
+    /// a été écrit après).
+    pub fn can_undo(&self, note: &str) -> bool {
+        !self.undone && self.before.is_some() && self.after.as_deref() == Some(note)
+    }
+
+    /// Remet la note comme avant les modifications.
+    pub fn undo(&mut self, note: &mut String) {
+        if self.can_undo(note)
+            && let Some(before) = &self.before
+        {
+            note.clone_from(before);
+            self.undone = true;
+        }
+    }
 }
 
 /// Conversation avec Jovian, et le processus `claude` en cours s'il y en a un.
@@ -64,15 +134,12 @@ impl Ask {
             .filter_map(|e| {
                 let reply = e.reply.lock().ok()?;
                 (reply.done && reply.error.is_none() && !reply.text.is_empty())
-                    .then(|| (e.question.clone(), reply.text.clone()))
+                    .then(|| (e.question.clone(), crate::note_edit::summarize(&reply.text)))
             })
             .collect();
         let prompt = build_prompt(note, title, &history, &question);
         let reply = Arc::new(Mutex::new(Reply::default()));
-        self.exchanges.push(Exchange {
-            question,
-            reply: reply.clone(),
-        });
+        self.exchanges.push(Exchange::new(question, reply.clone()));
 
         let child = Arc::new(Mutex::new(None));
         self.child = Some(child.clone());
@@ -363,6 +430,37 @@ mod tests {
         assert_eq!(reply.error, None);
         println!("Réponse de Jovian : {}", reply.text);
         assert!(reply.text.to_lowercase().contains("planète verte"));
+    }
+
+    /// Vrai appel : Jovian doit répondre avec un bloc de modification qui s'applique à la
+    /// note. Lancé seulement avec `cargo test -- --ignored`.
+    #[test]
+    #[ignore]
+    fn real_claude_edits_note() {
+        let ctx = egui::Context::default();
+        let mut ask = Ask::default();
+        let mut note = String::from("# Courses\n- lait\n- pain");
+        ask.send(
+            "Remplace le pain par des pommes dans ma note.".into(),
+            &note,
+            Some("Courses"),
+            &ctx,
+        );
+        let start = std::time::Instant::now();
+        while ask.busy() && start.elapsed().as_secs() < 120 {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let reply = ask.exchanges[0].reply.lock().unwrap().clone();
+        assert!(reply.done, "pas de réponse en 2 minutes");
+        assert_eq!(reply.error, None);
+        println!("Réponse de Jovian : {}", reply.text);
+        let ops = crate::note_edit::ops(&reply.text);
+        assert!(!ops.is_empty(), "aucun bloc de modification");
+        let results = crate::note_edit::apply(&mut note, &ops);
+        assert!(results.iter().all(Result::is_ok), "{results:?}");
+        println!("Note modifiée :\n{note}");
+        assert!(note.to_lowercase().contains("pomme"));
+        assert!(!note.contains("pain"));
     }
 
     #[test]

@@ -32,6 +32,8 @@ pub struct JovianApp {
     toast_text: String,
     /// Note dont la mise à la corbeille a échoué (un avertissement remplace sa croix).
     delete_failed: Option<PathBuf>,
+    /// Note en cours de renommage dans le panneau (clic droit → Renommer).
+    renaming: Option<sidebar::Renaming>,
     /// Sélection de l'éditeur à l'image précédente (le clic droit l'efface, voir `editor_menu`).
     last_selection: Option<CCursorRange>,
     /// Sélection sur laquelle agit le menu du clic droit, tant qu'il est ouvert.
@@ -63,6 +65,7 @@ impl JovianApp {
             toast_text: status.clone().unwrap_or_default(),
             status,
             delete_failed: None,
+            renaming: None,
             last_selection: None,
             menu_selection: None,
             sidebar_opened_at: 0.0,
@@ -167,6 +170,27 @@ impl JovianApp {
                 self.status = Some(format!("Impossible de supprimer la note : {e}"));
                 self.delete_failed = Some(path);
             }
+        }
+    }
+
+    /// Renomme une note (titre et nom du fichier). Si c'est la note ouverte, l'éditeur
+    /// suit : nouveau chemin et nouveau titre, sans perdre les changements non enregistrés.
+    fn rename(&mut self, path: PathBuf, title: String) {
+        let dirty = self.dirty();
+        match notes::rename(&path, &title) {
+            Ok(new) => {
+                if self.current_path.as_ref() == Some(&path) {
+                    self.saved_text = notes::load(&new).unwrap_or_default();
+                    self.text = if dirty {
+                        notes::set_heading(&self.text, title.trim())
+                    } else {
+                        self.saved_text.clone()
+                    };
+                    self.current_path = Some(new);
+                }
+                self.notes = notes::list();
+            }
+            Err(e) => self.status = Some(format!("Impossible de renommer la note : {e}")),
         }
     }
 
@@ -331,6 +355,7 @@ impl eframe::App for JovianApp {
                             self.current_path.as_deref(),
                             self.delete_failed.as_deref(),
                             self.sidebar_opened_at,
+                            &mut self.renaming,
                         );
                     });
             });
@@ -355,10 +380,14 @@ impl eframe::App for JovianApp {
                     .inner_margin(Margin::same(10))
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
+                        // Jovian peut modifier la note (en mémoire : on enregistre avec ⌘S).
                         let title = notes::first_heading(&self.text);
-                        self.ask.show(ui, &self.text, title.as_deref());
+                        self.ask.show(ui, &mut self.text, title.as_deref());
                     });
             });
+        if let Some((path, title)) = out.renamed {
+            self.rename(path, title);
+        }
         if let Some(path) = out.deleted {
             self.delete(path);
         }
@@ -397,10 +426,42 @@ impl eframe::App for JovianApp {
                         if self.text.is_empty() && nothing_focused {
                             response.request_focus();
                         }
+                        word_undo_point(ui, &output, &self.text);
                         self.editor_menu(ui, output);
                     }
                 });
             });
+    }
+}
+
+/// ⌘Z mot par mot. egui ne crée un point d'annulation qu'après 1 s sans taper
+/// (ou toutes les 30 s) : en écrivant d'une traite, ⌘Z effaçait tout le passage.
+/// On en ajoute un à chaque fin de mot (espace, Entrée) et à chaque collage.
+fn word_undo_point(ui: &egui::Ui, output: &TextEditOutput, text: &str) {
+    if !output.response.response.changed() {
+        return;
+    }
+    let word_break = ui.input(|i| {
+        i.events.iter().any(|e| match e {
+            egui::Event::Text(t) => t.chars().any(char::is_whitespace),
+            egui::Event::Paste(_) => true,
+            egui::Event::Key {
+                key: Key::Enter,
+                pressed: true,
+                ..
+            } => true,
+            _ => false,
+        })
+    });
+    let Some(range) = output.cursor_range else {
+        return;
+    };
+    if word_break {
+        // L'annuleur est partagé (Arc) avec l'état gardé par egui.
+        let mut state = output.state.clone();
+        let mut undoer = state.undoer();
+        undoer.add_undo(&(range, text.to_owned()));
+        state.set_undoer(undoer);
     }
 }
 
@@ -425,5 +486,50 @@ fn style_icon(style: Style) -> &'static str {
         Style::Code => icons::CODE,
         Style::Title => icons::TEXT_H_ONE,
         Style::Subtitle => icons::TEXT_H_TWO,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{Context, Event, RawInput};
+
+    /// Taper « bonjour le monde » d'une traite puis ⌘Z ne retire que le dernier mot.
+    #[test]
+    fn undo_removes_one_word() {
+        let ctx = Context::default();
+        let mut text = String::new();
+        let mut time = 0.0;
+        let mut pass = |text: &mut String, events: Vec<Event>| {
+            time += 0.02; // bien moins que la seconde de pause d'egui
+            let input = RawInput {
+                events,
+                time: Some(time),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let output = TextEdit::multiline(text).id(Id::unique("editeur")).show(ui);
+                output.response.response.request_focus();
+                word_undo_point(ui, &output, text);
+            });
+            output.textures_delta.clear();
+        };
+        pass(&mut text, vec![]);
+        for c in "bonjour le monde".chars() {
+            pass(&mut text, vec![Event::Text(c.to_string())]);
+        }
+        assert_eq!(text, "bonjour le monde");
+        let undo = Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
+        pass(&mut text, vec![undo.clone()]);
+        assert_eq!(text, "bonjour le ");
+        pass(&mut text, vec![]);
+        pass(&mut text, vec![undo]);
+        assert_eq!(text, "bonjour ");
     }
 }

@@ -8,7 +8,7 @@ Une app de prise de notes en Markdown, minimaliste et sans distraction, écrite 
 
 Une page vide, quelques boutons en haut à droite (dossier des notes, rendu Markdown, liste des notes, nouvelle note) et ⌘S pour enregistrer. Les notes sont de simples fichiers `.md`, rangés dans `~/Documents/Jovian/notes/`.
 
-Un clic droit sur du texte sélectionné permet de le mettre en gras, en italique, en code, en titre ou en sous-titre. Dans la liste des notes, la croix à droite d'une note la met à la corbeille.
+Un clic droit sur du texte sélectionné permet de le mettre en gras, en italique, en code, en titre ou en sous-titre. Dans la liste des notes, la croix à droite d'une note la met à la corbeille, et un clic droit permet de la renommer.
 
 Le bouton **Ask Jovian** (l'alien) ouvre un appel vidéo cosmique avec Jovian : on lui pose des questions sur la note en cours, et Claude répond. Il faut que [Claude Code](https://claude.com/claude-code) soit installé et connecté (lancer `claude` une fois dans un terminal).
 

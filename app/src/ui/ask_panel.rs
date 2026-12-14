@@ -10,11 +10,14 @@ use egui_phosphor::regular as icons;
 
 use super::theme::{self, motion, radius};
 use super::{markdown, widgets};
-use crate::ask::{Ask, Reply};
+use crate::ask::{Ask, EditState, Reply};
+use crate::note_edit::{self, Op, Segment};
 
 const JOVIAN: &[u8] = include_bytes!("../../assets/jovian.png");
 /// Hauteur de la zone de saisie, en bas du panneau.
 const INPUT_HEIGHT: f32 = 92.0;
+/// Lignes affichées au plus de chaque côté d'une carte de modification.
+const EDIT_PREVIEW_LINES: usize = 6;
 
 /// Ce que fait Jovian : l'écran s'anime différemment.
 #[derive(Clone, Copy, PartialEq)]
@@ -35,7 +38,9 @@ pub struct AskPanel {
 
 impl AskPanel {
     /// Dessine le panneau. `note` et `title` : la note ouverte, envoyée avec la question.
-    pub fn show(&mut self, ui: &mut egui::Ui, note: &str, title: Option<&str>) {
+    /// Jovian peut modifier `note` (blocs `<modif>` de ses réponses, voir `note_edit`).
+    pub fn show(&mut self, ui: &mut egui::Ui, note: &mut String, title: Option<&str>) {
+        self.apply_edits(note);
         let activity = match self.ask.exchanges.last() {
             Some(e) if self.ask.busy() => {
                 if e.reply.lock().is_ok_and(|r| r.text.is_empty()) {
@@ -62,11 +67,37 @@ impl AskPanel {
             .min_scrolled_height(height)
             .auto_shrink([false, false])
             .stick_to_bottom(true)
-            .show(ui, |ui| self.conversation(ui));
+            .show(ui, |ui| self.conversation(ui, note));
 
         // Saisie.
         ui.add_space(6.0);
         self.input_row(ui, note, title);
+    }
+
+    /// Applique à `note` les modifications des réponses qui viennent de se terminer.
+    /// Une réponse arrêtée ou en erreur ne modifie rien.
+    fn apply_edits(&mut self, note: &mut String) {
+        for exchange in &mut self.ask.exchanges {
+            if exchange.edit.processed {
+                continue;
+            }
+            let ops = match exchange.reply.lock() {
+                Ok(r) if !r.done => continue,
+                Ok(r) if r.error.is_none() && !r.stopped => note_edit::ops(&r.text),
+                _ => Vec::new(),
+            };
+            let edit = &mut exchange.edit;
+            edit.processed = true;
+            if ops.is_empty() {
+                continue;
+            }
+            let before = note.clone();
+            edit.results = note_edit::apply(note, &ops);
+            if *note != before {
+                edit.before = Some(before);
+                edit.after = Some(note.clone());
+            }
+        }
     }
 
     fn texture(&mut self, ctx: &egui::Context) -> &TextureHandle {
@@ -83,7 +114,7 @@ impl AskPanel {
         })
     }
 
-    fn conversation(&mut self, ui: &mut egui::Ui) {
+    fn conversation(&mut self, ui: &mut egui::Ui, note: &mut String) {
         ui.spacing_mut().item_spacing.y = 10.0;
         if self.ask.exchanges.is_empty() {
             ui.add_space(6.0);
@@ -97,10 +128,10 @@ impl AskPanel {
             return;
         }
         let time = ui.input(|i| i.time);
-        for (i, exchange) in self.ask.exchanges.iter().enumerate() {
+        for (i, exchange) in self.ask.exchanges.iter_mut().enumerate() {
             question_bubble(ui, &exchange.question);
             let reply = exchange.reply.lock().map(|r| r.clone()).unwrap_or_default();
-            answer_bubble(ui, i, &reply, time);
+            answer_bubble(ui, i, &reply, &mut exchange.edit, note, time);
         }
         ui.horizontal(|ui| {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -192,13 +223,24 @@ fn question_bubble(ui: &mut egui::Ui, text: &str) {
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width() * 0.85);
-                ui.label(RichText::new(text).size(15.0).color(theme::TEXT));
+                // La bulle est dans une mise en page horizontale (alignée à droite), où un
+                // texte ne passe pas à la ligne par défaut : une longue question ferait
+                // grandir le panneau et sortir les bulles du cadre. `wrap` l'impose.
+                ui.add(egui::Label::new(RichText::new(text).size(15.0).color(theme::TEXT)).wrap());
             });
     });
 }
 
-/// `index` : rang de la réponse dans la conversation (identifiant de sa zone de défilement).
-fn answer_bubble(ui: &mut egui::Ui, index: usize, reply: &Reply, time: f64) {
+/// `index` : rang de la réponse dans la conversation (identifiant de ses zones de défilement).
+/// `edit` : ce que la réponse a changé dans `note`, qu'on peut annuler.
+fn answer_bubble(
+    ui: &mut egui::Ui,
+    index: usize,
+    reply: &Reply,
+    edit: &mut EditState,
+    note: &mut String,
+    time: f64,
+) {
     Frame::new()
         .fill(theme::CARD)
         .stroke(Stroke::new(1.0, theme::BORDER))
@@ -217,12 +259,37 @@ fn answer_bubble(ui: &mut egui::Ui, index: usize, reply: &Reply, time: f64) {
                     .color(theme::ACCENT),
             );
             if !reply.text.is_empty() {
-                // La bulle garde la largeur du panneau : un élément trop large (long tableau…)
-                // défile à l'intérieur au lieu de la faire déborder.
-                ScrollArea::horizontal()
-                    .id_salt(("reply", index))
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| markdown::show_compact(ui, &reply.text));
+                let mut edits = 0;
+                for (k, segment) in note_edit::split(&reply.text).iter().enumerate() {
+                    match segment {
+                        // La bulle garde la largeur du panneau : un élément trop large (long
+                        // tableau…) défile à l'intérieur au lieu de la faire déborder.
+                        Segment::Text(text) => {
+                            ScrollArea::horizontal()
+                                .id_salt(("reply", index, k))
+                                .auto_shrink([false, true])
+                                .show(ui, |ui| markdown::show_compact(ui, text));
+                        }
+                        Segment::Edit(op) => {
+                            let status = edit.processed.then(|| edit.results.get(edits));
+                            edit_card(ui, op, status);
+                            edits += 1;
+                        }
+                        Segment::Pending => {
+                            let n = (time * 3.0) as usize % 4;
+                            ui.label(
+                                RichText::new(format!(
+                                    "{}  Jovian écrit dans la note{}",
+                                    icons::PENCIL_SIMPLE,
+                                    ".".repeat(n)
+                                ))
+                                .size(14.0)
+                                .color(theme::ACCENT),
+                            );
+                        }
+                    }
+                }
+                undo_row(ui, edit, note);
             } else if !reply.done {
                 // Points qui clignotent en attendant le premier mot.
                 let n = (time * 3.0) as usize % 4;
@@ -246,6 +313,108 @@ fn answer_bubble(ui: &mut egui::Ui, index: usize, reply: &Reply, time: f64) {
                 );
             }
         });
+}
+
+/// Carte d'une modification : son type, puis les lignes retirées (rouge) et ajoutées
+/// (vert). `status` : `None` tant que la réponse arrive ; ensuite le résultat de la
+/// modification, ou `Some(None)` si elle n'a pas été appliquée (réponse interrompue).
+fn edit_card(ui: &mut egui::Ui, op: &Op, status: Option<Option<&Result<(), String>>>) {
+    let (removed, added) = match op {
+        Op::Replace { avant, apres } => (avant.as_str(), apres.as_str()),
+        Op::Append(text) | Op::Rewrite(text) => ("", text.as_str()),
+    };
+    Frame::new()
+        .fill(theme::CODE_BG)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(CornerRadius::same(radius::SM))
+        .inner_margin(Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 4.0;
+            ui.label(
+                RichText::new(format!("{}  {}", icons::PENCIL_SIMPLE, op.label()))
+                    .size(13.0)
+                    .strong()
+                    .color(theme::ACCENT_BRIGHT),
+            );
+            diff_lines(ui, removed, "−", theme::DANGER, theme::DANGER_BG);
+            diff_lines(ui, added, "+", theme::ACCENT_BRIGHT, theme::ADDED_BG);
+            let problem = match status {
+                Some(Some(Err(e))) => Some(e.as_str()),
+                Some(None) => Some("Non appliqué."),
+                _ => None,
+            };
+            if let Some(problem) = problem {
+                ui.label(
+                    RichText::new(format!("{}  {problem}", icons::WARNING_CIRCLE))
+                        .size(13.0)
+                        .color(theme::DANGER),
+                );
+            }
+        });
+}
+
+/// Lignes d'un côté de la modification, sur fond teinté, coupées après quelques lignes.
+fn diff_lines(ui: &mut egui::Ui, text: &str, sign: &str, color: Color32, fill: Color32) {
+    if text.is_empty() {
+        return;
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    Frame::new()
+        .fill(fill)
+        .corner_radius(CornerRadius::same(radius::SM / 2))
+        .inner_margin(Margin::symmetric(6, 3))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 1.0;
+            for line in lines.iter().take(EDIT_PREVIEW_LINES) {
+                ui.label(
+                    RichText::new(format!("{sign} {line}"))
+                        .font(FontId::new(12.5, FontFamily::Monospace))
+                        .color(color),
+                );
+            }
+            let more = lines.len().saturating_sub(EDIT_PREVIEW_LINES);
+            if more > 0 {
+                ui.label(
+                    RichText::new(format!(
+                        "… {more} ligne{} de plus",
+                        if more > 1 { "s" } else { "" }
+                    ))
+                    .size(12.5)
+                    .color(theme::TEXT_FAINT),
+                );
+            }
+        });
+}
+
+/// Sous une réponse qui a modifié la note : « Annuler », tant que la note n'a pas changé
+/// depuis (sinon on effacerait ce qui a été écrit après).
+fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
+    if edit.before.is_none() {
+        return;
+    }
+    let faint = |text: &str| RichText::new(text).size(13.0).color(theme::TEXT_FAINT);
+    if edit.undone {
+        ui.label(faint("Modifications annulées."));
+    } else if edit.can_undo(note) {
+        let undo = ui.add(
+            egui::Button::new(
+                RichText::new(format!(
+                    "{}  Annuler les modifications",
+                    icons::ARROW_COUNTER_CLOCKWISE
+                ))
+                .size(13.0)
+                .color(theme::TEXT_DIM),
+            )
+            .frame(false),
+        );
+        if undo.clicked() {
+            edit.undo(note);
+        }
+    } else {
+        ui.label(faint("La note a changé depuis ces modifications."));
+    }
 }
 
 /// Nombre pseudo-aléatoire entre 0 et 1 (bruit de l'écran, sans dépendance).
@@ -494,18 +663,33 @@ mod tests {
                     done: true,
                     ..Default::default()
                 }),
+                // Modification en cours d'écriture, puis terminée (dont une introuvable).
+                Some(Reply {
+                    text: "Je corrige.\n<modif>\n<avant>\ntex".into(),
+                    ..Default::default()
+                }),
+                Some(Reply {
+                    text: format!(
+                        "C'est fait.\n<modif><avant>texte</avant><apres>{}</apres></modif>\n\
+                         <modif><avant>absent</avant><apres></apres></modif>",
+                        "ligne\n".repeat(10)
+                    ),
+                    done: true,
+                    ..Default::default()
+                }),
             ];
             for reply in states {
                 panel.ask = Ask::default();
                 if let Some(reply) = reply {
-                    panel.ask.exchanges.push(Exchange {
-                        question: "Que penses-tu de ma note ?".into(),
-                        reply: Arc::new(Mutex::new(reply)),
-                    });
+                    panel.ask.exchanges.push(Exchange::new(
+                        "Que penses-tu de ma note ?".into(),
+                        Arc::new(Mutex::new(reply)),
+                    ));
                 }
+                let mut note = String::from("# Note\ntexte");
                 for _ in 0..3 {
                     let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                        panel.show(ui, "# Note\ntexte", Some("Note"));
+                        panel.show(ui, &mut note, Some("Note"));
                     });
                     output.textures_delta.clear();
                 }
@@ -522,51 +706,109 @@ mod tests {
     fn wide_reply_stays_inside_panel() {
         use eframe::egui::{Panel, Pos2, Shape};
 
+        // Tableau, longue ligne de code, et carte de modification aux longues lignes.
+        let long_line = "Soit l'équation **ax² + bx + c = 0** (avec a ≠ 0) qui a deux racines";
         let wide = format!(
-            "| {} |\n|{}\n| {} |\n\n```\n{}\n```",
+            "| {} |\n|{}\n| {} |\n\n```\n{}\n```\n\
+             <modif><avant></avant><apres>\n## Résumé\n{long_line}\n{}\n</apres></modif>",
             ["Colonne"; 8].join(" | "),
             "---|".repeat(8),
             ["Hydrogène très abondant"; 8].join(" | "),
             "x".repeat(300),
+            "y".repeat(300),
         );
         let ctx = Context::default();
         ctx.set_fonts(super::super::fonts::definitions());
         let mut panel = AskPanel::default();
-        panel.ask.exchanges.push(Exchange {
-            question: "Un tableau ?".into(),
-            reply: Arc::new(Mutex::new(Reply {
+        // Longue question : elle doit passer à la ligne dans sa bulle.
+        panel.ask.exchanges.push(Exchange::new(
+            "Fais-moi un résumé de la théorie de la formule de Viète dans ma note s'il te plaît, \
+             avec un tableau et un exemple"
+                .into(),
+            Arc::new(Mutex::new(Reply {
                 text: wide,
                 done: true,
                 ..Default::default()
             })),
-        });
+        ));
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
         for _ in 0..4 {
             let input = RawInput {
                 screen_rect: Some(screen),
                 ..Default::default()
             };
-            let mut width = 0.0;
+            let mut rect = Rect::NOTHING;
             let mut output = ctx.run_ui(input, |ui| {
-                width = Panel::right("ask")
+                rect = Panel::right("ask")
                     .resizable(true)
                     .default_size(300.0)
                     .size_range(280.0..=560.0)
-                    .show(ui, |ui| panel.show(ui, "", None))
+                    .show(ui, |ui| panel.show(ui, &mut String::new(), None))
                     .response
-                    .rect
-                    .width();
+                    .rect;
             });
             output.textures_delta.clear();
-            assert_eq!(width, 300.0, "le panneau a grandi");
+            assert_eq!(rect.width(), 300.0, "le panneau a grandi");
+            // Aucun texte visible ne sort du panneau, ni à droite ni à gauche.
             for clipped in &output.shapes {
                 if let Shape::Text(text) = &clipped.shape {
                     let visible = text.visual_bounding_rect().intersect(clipped.clip_rect);
                     if visible.is_positive() {
-                        assert!(visible.max.x <= screen.max.x + 0.5, "{visible:?}");
+                        assert!(visible.max.x <= rect.max.x + 0.5, "{visible:?} / {rect:?}");
+                        assert!(visible.min.x >= rect.min.x - 0.5, "{visible:?} / {rect:?}");
                     }
                 }
             }
         }
+    }
+
+    /// Une réponse terminée modifie la note, « Annuler » la remet comme avant ; une
+    /// réponse interrompue ne change rien.
+    #[test]
+    fn reply_edits_note_and_undo_restores_it() {
+        let ctx = Context::default();
+        ctx.set_fonts(super::super::fonts::definitions());
+        let reply = |text: &str, stopped: bool| {
+            Arc::new(Mutex::new(Reply {
+                text: text.into(),
+                done: true,
+                stopped,
+                ..Default::default()
+            }))
+        };
+        let mut panel = AskPanel::default();
+        let original = "# Courses\n- lait\n- pain";
+        let mut note = String::from(original);
+
+        panel.ask.exchanges.push(Exchange::new(
+            "Arrête-toi".into(),
+            reply("<reecrire>tout effacé</reecrire>", true),
+        ));
+        panel.ask.exchanges.push(Exchange::new(
+            "Remplace le pain".into(),
+            reply(
+                "Voilà.\n<modif><avant>- pain</avant><apres>- pommes</apres></modif>",
+                false,
+            ),
+        ));
+        let mut output = ctx.run_ui(RawInput::default(), |ui| panel.show(ui, &mut note, None));
+        output.textures_delta.clear();
+        assert_eq!(note, "# Courses\n- lait\n- pommes");
+        // Appliqué une seule fois, même si le panneau est redessiné.
+        let mut output = ctx.run_ui(RawInput::default(), |ui| panel.show(ui, &mut note, None));
+        output.textures_delta.clear();
+        assert_eq!(note, "# Courses\n- lait\n- pommes");
+
+        assert!(panel.ask.exchanges[0].edit.before.is_none());
+
+        // Plus d'annulation possible si la note a changé depuis.
+        let edit = &mut panel.ask.exchanges[1].edit;
+        note.push('!');
+        edit.undo(&mut note);
+        assert!(!edit.undone);
+        note.pop();
+        edit.undo(&mut note);
+        assert_eq!(note, original);
+        assert!(edit.undone);
     }
 }

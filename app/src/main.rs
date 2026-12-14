@@ -3,6 +3,7 @@ mod ask;
 mod format;
 #[cfg(target_os = "macos")]
 mod menu;
+mod note_edit;
 mod notes;
 mod ui;
 

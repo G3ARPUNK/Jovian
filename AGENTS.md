@@ -13,7 +13,7 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 
 ## Avancement
 
-**MVP : terminé. Système de plugins : retiré (Supprimer, Dossier, Texte intégrés). Thème « Brume jovienne » : fait. Ask Jovian : fait, à valider visuellement.**
+**MVP : terminé. Système de plugins : retiré (Supprimer, Dossier, Texte intégrés). Thème « Brume jovienne » : fait. Ask Jovian : fait, à valider visuellement. Jovian modifie la note : fait, à valider visuellement.**
 
 | Fonctionnalité | État |
 | --- | --- |
@@ -21,6 +21,7 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 | **Thème « Brume jovienne »** (vert comme l'icône) : vapeur animée en fond, polices Nunito + JetBrains Mono, boutons et cartes animés, bulle d'erreur, Markdown restylé (voir « Thème » plus bas) | ✅ (à vérifier visuellement : intensité de la vapeur, fluidité) |
 | Boutons en haut à droite : dossier, MD, panneau des notes, nouvelle note | ✅ |
 | Éditeur de texte Markdown | ✅ |
+| **⌘Z mot par mot** dans l'éditeur (avant : tout le passage tapé sans pause d'1 s était annulé d'un coup) | ✅ (testé, à vérifier à l'usage) |
 | ⌘S : enregistre en `.md` dans `~/Documents/Jovian/notes/` | ✅ |
 | Panneau des notes : liste et réouverture | ✅ |
 | Rendu MD : titres en grand, vrai gras et vrai italique, barré, listes, code, citations, **tableaux** (en-tête vert, alignement `:---:`, colonnes trop larges qui passent à la ligne, défilement horizontal s'il reste trop large) | ✅ (tableaux à vérifier visuellement) |
@@ -29,7 +30,9 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 | Lenteur quand la souris passe sur les boutons du haut pendant un redimensionnement | ⚠️ infobulles supprimées, à revérifier (la vapeur animée redessine maintenant en continu à 30 i/s). Si ça rame : `theme::motion::AMBIENT = false`, puis piste suivante : rendu `glow` (OpenGL) au lieu de `wgpu`. |
 | Menu macOS Jovian : À propos, Masquer, Quitter | ✅ |
 | **Ask Jovian** : bouton alien à gauche de MD, panneau à droite (un seul des deux panneaux à la fois) avec un écran d'appel vidéo animé (Jovian derrière une vitre, balayage, parasites, indicateurs), la conversation et un champ de question. Claude reçoit la note en cours avec chaque question. Entrée envoie, Maj+Entrée va à la ligne, bouton Stop pendant la réponse, « Nouvelle conversation ». Les bulles de réponse ont une largeur fixe : un contenu trop large défile à l'intérieur au lieu de déborder. | ✅ (testé de bout en bout avec Claude Code, à vérifier visuellement) |
+| **Jovian modifie la note** : sur demande, Jovian ajoute, supprime, remplace du texte ou réécrit la note. Les changements s'appliquent à la fin de la réponse, dans l'éditeur (point « non enregistré », ⌘S pour enregistrer). Une carte par modification dans la conversation (lignes retirées en rouge, ajoutées en vert), et « Annuler les modifications » tant que la note n'a pas changé depuis. | ✅ (testé de bout en bout avec Claude Code, à vérifier visuellement) |
 | **Supprimer** : croix à droite de chaque note du panneau, met le fichier à la **corbeille** (récupérable). Si la note ouverte est supprimée, l'éditeur repart d'une note vide. En cas d'échec, un avertissement remplace la croix et l'erreur s'affiche dans une bulle en bas. | ✅ (intégré, à vérifier) |
+| **Renommer** : clic droit sur une note du panneau → Renommer. Un champ remplace la carte ; Entrée ou clic ailleurs valide, Échap annule. Le premier titre de la note devient le nouveau nom (ajouté en haut s'il n'y en a pas) et le fichier est renommé pareil (`mon-titre.md`, suffixe `-2` si pris). Si c'est la note ouverte, l'éditeur suit sans perdre les changements non enregistrés. | ✅ (testé, à vérifier visuellement) |
 | **Dossier** : bouton dossier dans la barre du haut, ouvre `~/Documents/Jovian/notes` (Finder, Explorateur, `xdg-open`) | ✅ (intégré, à vérifier) |
 | **Texte** : clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre. Réappliquer retire la mise en forme. Code sur plusieurs lignes → bloc ```. | ✅ (intégré, à vérifier, testé unitairement) |
 | Système de plugins (fenêtre Jovian → Plugins…, recompilation et relance) | 🗑️ retiré : `plugin-api/`, `plugins-host/` et `plugins/` supprimés |
@@ -66,38 +69,44 @@ claude -p --output-format stream-json --verbose --include-partial-messages \
 ```
 
 - La note, les échanges précédents et la question sont envoyés sur l'entrée standard (`build_prompt`). La conversation est gardée par l'app et renvoyée à chaque question : aucune session n'est enregistrée dans Claude Code (`--no-session-persistence`) et Claude voit toujours la version actuelle de la note.
-- **Aucun outil** (`--tools ""`) : Claude lit et répond, il ne peut rien modifier. Lancé depuis le dossier des notes.
+- **Aucun outil** (`--tools ""`) : Claude ne touche à aucun fichier et ne lance aucune commande. Lancé depuis le dossier des notes.
+- **Modifier la note** (`app/src/note_edit.rs`) : Claude écrit dans sa réponse des blocs `<modif><avant>passage exact</avant><apres>nouveau texte</apres></modif>` (`<avant>` vide : ajout à la fin ; `<apres>` vide : suppression) ou `<reecrire>note entière</reecrire>`. Le format est expliqué dans `SYSTEM_PROMPT`. Le panneau les applique **au texte de l'éditeur**, pas au fichier (la note peut ne pas être enregistrée), une seule fois quand la réponse est terminée (`AskPanel::apply_edits`) ; une réponse arrêtée ou en erreur ne change rien. Le passage cherché doit être exact (tolérance : espaces et retours à la ligne autour) ; sinon la carte affiche « Passage introuvable ». `split` découpe la réponse en texte, blocs et bloc en cours d'écriture, pour ne jamais afficher les balises. L'historique renvoyé à Claude remplace les blocs par `[modification de la note appliquée]` (`summarize`). Annuler : `EditState::undo`, seulement si la note est encore exactement celle d'après la modification.
 - La réponse arrive par morceaux (`content_block_delta` / `text_delta`), lus dans un thread ; la dernière ligne (`"type":"result"`) signale la fin ou une erreur (`parse_line`).
 - Une app lancée depuis le Finder n'a pas le `PATH` du terminal : `find_claude` regarde aussi `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`, `/usr/local/bin`…
-- Modèle : celui de Claude Code par défaut (`ask::MODEL = None`). Mettre `Some("haiku")` pour des réponses plus rapides.
+- Modèle : `ask::MODEL = Some("sonnet")`. `None` : celui de Claude Code par défaut ; `Some("haiku")` pour des réponses plus rapides.
 - Image : `app/assets/jovian.png` (copie réduite à 640 px de `jovian.png`), chargée en texture avec `eframe::icon_data::from_png_bytes`.
-- Tests : `parses_stream`, `prompt_contains_note_history_and_question`, `panel_renders_in_every_state`, `wide_reply_stays_inside_panel` (le panneau dans tous ses états, sans appeler Claude), et `real_claude_roundtrip`, un **vrai** appel ignoré par défaut : `cargo test -- --ignored`.
-- Débordement : un panneau egui s'élargit tout seul si son contenu est plus large que lui. Chaque réponse est donc dans un `ScrollArea::horizontal` (elle garde la largeur de la bulle et ne défile que si un élément ne peut pas passer à la ligne), et les tableaux ont le leur. Le test `wide_reply_stays_inside_panel` vérifie qu'une réponse très large ne fait pas grandir le panneau.
+- Tests : `parses_stream`, `prompt_contains_note_history_and_question`, `panel_renders_in_every_state`, `wide_reply_stays_inside_panel`, `reply_edits_note_and_undo_restores_it` (le panneau dans tous ses états, sans appeler Claude), les tests de `note_edit`, et `real_claude_roundtrip` / `real_claude_edits_note`, de **vrais** appels ignorés par défaut : `cargo test -- --ignored`.
+- Débordement : un panneau egui s'élargit tout seul si son contenu est plus large que lui. Chaque réponse est donc dans un `ScrollArea::horizontal` (elle garde la largeur de la bulle et ne défile que si un élément ne peut pas passer à la ligne), et les tableaux ont le leur. Les bulles de question sont dans une mise en page horizontale (alignées à droite), où egui ne fait pas passer le texte à la ligne : leur `Label` a donc `.wrap()`, sinon une longue question élargit le panneau et toutes les bulles sortent du cadre. Le test `wide_reply_stays_inside_panel` (longue question, tableau, code, carte de modification) vérifie que le panneau ne grandit pas et qu'aucun texte ne sort à gauche ni à droite.
 - Le champ de l'éditeur ne prend plus le focus tout seul si un autre champ l'a (sinon il volerait celui d'Ask Jovian quand la note est vide).
 
 ### Clic droit de l'éditeur
 
 egui déplace le curseur dès qu'on appuie sur un bouton de la souris, même le droit, ce qui efface la sélection. L'app garde donc la sélection de l'image précédente et la remet au moment du clic droit (`JovianApp::editor_menu`). Les actions de mise en forme sont dans `app/src/format.rs` : elles travaillent sur la sélection **en octets** et la mettent à jour ; l'app la réapplique ensuite dans l'éditeur.
 
+### Annulation (⌘Z)
+
+L'annulation d'egui ne crée un point de retour qu'après 1 s sans taper (ou toutes les 30 s) : en écrivant d'une traite, ⌘Z effaçait tout. `app::word_undo_point` ajoute un point à chaque espace, Entrée ou collage, via `TextEditState::undoer` / `set_undoer` (l'annuleur est partagé par `Arc` avec l'état gardé par egui). Test : `undo_removes_one_word`.
+
 ### Nom des fichiers de notes
 
-Le nom vient du premier titre de la note : `# Mon Titre` devient `mon-titre.md`. Sans titre, c'est `note-<horodatage>.md`. Si le nom est déjà pris, un suffixe `-2`, `-3`… est ajouté. Une note déjà enregistrée est simplement mise à jour.
+Le nom vient du premier titre de la note : `# Mon Titre` devient `mon-titre.md`. Sans titre, c'est `note-<horodatage>.md`. Si le nom est déjà pris, un suffixe `-2`, `-3`… est ajouté. Une note déjà enregistrée est simplement mise à jour. Renommer (`notes::rename`) suit la même règle : le titre change (`notes::set_heading`), puis le fichier prend le nom correspondant ; il garde son nom si seule la casse change.
 
 ### Structure du code
 
 ```
 app/src/main.rs          lancement et configuration de la fenêtre, icône
-app/src/app.rs           écran principal, ⌘S, ouverture, création et suppression des notes, clic droit
+app/src/app.rs           écran principal, ⌘S, ⌘Z mot par mot, ouverture, création et suppression des notes, clic droit (+ test)
 app/src/ask.rs           Ask Jovian : lance Claude Code, lit sa réponse en flux (+ tests)
-app/src/notes.rs         dossier des notes, lecture, écriture, corbeille, ouverture du dossier (+ tests)
+app/src/note_edit.rs     modifications de la note par Jovian : lecture des blocs <modif>, application (+ tests)
+app/src/notes.rs         dossier des notes, lecture, écriture, renommage, corbeille, ouverture du dossier (+ tests)
 app/src/format.rs        mise en forme Markdown de la sélection : gras, italique, code, titres (+ tests)
 app/src/menu.rs          barre de menus macOS (muda)
 app/src/ui/theme.rs      thème : couleurs, rayons, ombres, durées, style des widgets egui (+ test de contraste)
 app/src/ui/vapeur.rs     vapeur animée en fond (+ test)
-app/src/ui/widgets.rs    composants : bouton icône, carte de note, croix, indicateur d'enregistrement, ligne dégradée
-app/src/ui/ask_panel.rs  panneau Ask Jovian : écran d'appel animé, conversation, saisie (+ test)
+app/src/ui/widgets.rs    composants : bouton icône, carte de note, champ de renommage, croix, indicateur d'enregistrement, ligne dégradée
+app/src/ui/ask_panel.rs  panneau Ask Jovian : écran d'appel animé, conversation, cartes de modification, Annuler, saisie (+ tests)
 app/src/ui/topbar.rs     barre du haut et ses boutons
-app/src/ui/sidebar.rs    panneau des notes
+app/src/ui/sidebar.rs    panneau des notes, clic droit → Renommer (+ test)
 app/src/ui/markdown.rs   rendu Markdown, tableaux compris (taille normale, ou compacte pour Ask Jovian) (+ test)
 app/src/ui/fonts.rs      polices embarquées et graisses (+ test)
 app/build.rs             icône de l'exécutable Windows
