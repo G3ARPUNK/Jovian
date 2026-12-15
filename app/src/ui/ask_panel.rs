@@ -16,6 +16,8 @@ use crate::note_edit::{self, Op, Segment};
 const JOVIAN: &[u8] = include_bytes!("../../assets/jovian.png");
 /// Hauteur de la zone de saisie, en bas du panneau.
 const INPUT_HEIGHT: f32 = 92.0;
+/// Hauteur maximale du texte du champ de question : au-delà, il défile.
+const INPUT_MAX_TEXT: f32 = 160.0;
 /// Lignes affichées au plus de chaque côté d'une carte de modification.
 const EDIT_PREVIEW_LINES: usize = 6;
 
@@ -33,6 +35,9 @@ enum Activity {
 pub struct AskPanel {
     ask: Ask,
     input: String,
+    /// Hauteur du champ de question à l'image précédente : il grandit avec le texte,
+    /// et la conversation lui laisse la place.
+    input_height: f32,
     texture: Option<TextureHandle>,
 }
 
@@ -61,7 +66,8 @@ impl AskPanel {
         ui.add_space(8.0);
 
         // Conversation.
-        let height = (ui.available_height() - INPUT_HEIGHT).max(60.0);
+        let input_height = self.input_height.max(INPUT_HEIGHT);
+        let height = (ui.available_height() - input_height).max(60.0);
         ScrollArea::vertical()
             .max_height(height)
             .min_scrolled_height(height)
@@ -162,7 +168,7 @@ impl AskPanel {
         let busy = self.ask.busy();
 
         let mut send = enter;
-        Frame::new()
+        let frame = Frame::new()
             .fill(theme::CARD)
             .stroke(Stroke::new(
                 1.0,
@@ -177,15 +183,34 @@ impl AskPanel {
             .show(ui, |ui| {
                 ui.set_min_height(INPUT_HEIGHT - 30.0);
                 ui.horizontal_top(|ui| {
+                    let width = ui.available_width() - 44.0;
+                    let font = FontId::new(15.5, FontFamily::Proportional);
+                    // Hauteur voulue par le texte, mesurée ici : la zone de défilement
+                    // ne prendrait sinon que la place restante en bas du panneau, et le
+                    // champ ne grandirait jamais. 8 : marges internes du champ.
+                    let text_height =
+                        ui.fonts_mut(|f| {
+                            f.layout(self.input.clone(), font.clone(), theme::TEXT, width - 8.0)
+                        })
+                        .size()
+                        .y + 8.0;
                     let edit = TextEdit::multiline(&mut self.input)
                         .id(id)
                         .frame(Frame::NONE)
-                        .font(FontId::new(15.5, FontFamily::Proportional))
+                        .font(font)
                         .text_color(theme::TEXT)
                         .hint_text(RichText::new("Demande à Jovian…").color(theme::TEXT_FAINT))
                         .desired_rows(2)
-                        .desired_width(ui.available_width() - 44.0);
-                    ui.add(edit);
+                        .desired_width(width);
+                    // Le champ grandit avec le texte jusqu'à INPUT_MAX_TEXT, puis défile
+                    // (le curseur reste visible : egui fait défiler jusqu'à lui).
+                    ScrollArea::vertical()
+                        .id_salt("ask-input-scroll")
+                        .max_height(INPUT_MAX_TEXT)
+                        .min_scrolled_height(text_height.min(INPUT_MAX_TEXT))
+                        .max_width(width)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| ui.add(edit));
                     ui.with_layout(Layout::top_down(Align::Center), |ui| {
                         let icon = if busy {
                             icons::STOP
@@ -202,6 +227,13 @@ impl AskPanel {
                     });
                 });
             });
+        // 6 : l'espace au-dessus du champ. Si la hauteur change, on redessine tout de
+        // suite pour que la conversation lui laisse la place.
+        let height = frame.response.rect.height() + 6.0;
+        if (height - self.input_height).abs() > 0.5 {
+            self.input_height = height;
+            ui.ctx().request_repaint();
+        }
 
         if send && !busy && !self.input.trim().is_empty() {
             let question = std::mem::take(&mut self.input).trim().to_owned();
@@ -760,6 +792,49 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Une longue question tapée dans le champ ne sort pas du panneau par le bas : le
+    /// champ grandit, puis défile, et la conversation rétrécit pour lui laisser la place.
+    #[test]
+    fn long_question_stays_inside_panel() {
+        use eframe::egui::{Panel, Pos2, Shape};
+
+        let ctx = Context::default();
+        ctx.set_fonts(super::super::fonts::definitions());
+        let mut panel = AskPanel {
+            input: "Une très longue question pour Jovian. ".repeat(60),
+            ..Default::default()
+        };
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
+        let mut field = Rect::NOTHING;
+        for _ in 0..4 {
+            let input = RawInput {
+                screen_rect: Some(screen),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                Panel::right("ask")
+                    .default_size(300.0)
+                    .show(ui, |ui| panel.show(ui, &mut String::new(), None));
+            });
+            output.textures_delta.clear();
+            field = Rect::NOTHING;
+            for clipped in &output.shapes {
+                if let Shape::Text(text) = &clipped.shape {
+                    let visible = text.visual_bounding_rect().intersect(clipped.clip_rect);
+                    if visible.is_positive() {
+                        assert!(visible.max.y <= screen.max.y + 0.5, "{visible:?}");
+                        if text.galley.job.text.starts_with("Une très longue") {
+                            field = field.union(visible);
+                        }
+                    }
+                }
+            }
+        }
+        assert!(field.is_positive(), "le texte du champ n'est pas visible");
+        assert!(field.height() <= INPUT_MAX_TEXT + 1.0, "{field:?}");
+        assert!(field.height() > 60.0, "le champ n'a pas grandi : {field:?}");
     }
 
     /// Une réponse terminée modifie la note, « Annuler » la remet comme avant ; une
