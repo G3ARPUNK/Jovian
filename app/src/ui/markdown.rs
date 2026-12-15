@@ -4,6 +4,7 @@
 //! (puces, numéros, cases à cocher), citations, liens, séparateurs et tableaux.
 //! Couleurs et polices : `theme`.
 
+use std::ops::Range;
 use std::sync::Arc;
 
 use eframe::egui::{
@@ -11,10 +12,10 @@ use eframe::egui::{
     ScrollArea, Stroke, StrokeKind, TextFormat, Vec2, text::LayoutJob,
 };
 use egui_phosphor::regular as icons;
-use pulldown_cmark::{Alignment, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 use super::theme::{self, BODY_SIZE, CODE_SIZE};
-use super::{fonts, widgets};
+use super::{fonts, syntax, widgets};
 
 pub fn show(ui: &mut egui::Ui, text: &str) {
     show_scaled(ui, text, 1.0);
@@ -46,9 +47,15 @@ struct Renderer<'a> {
     emphasis: u32,
     strike: u32,
     link: u32,
+    /// Liens du bloc en cours : passage (en octets dans `job`) et adresse.
+    links: Vec<(Range<usize>, String)>,
+    /// Liens ouverts mais pas encore refermés : début du passage et adresse.
+    open_links: Vec<(usize, String)>,
     quote: u32,
     heading: Option<HeadingLevel>,
     code_block: bool,
+    /// Langage du bloc de code en cours (` ```rust ` → `rust`), pour la coloration.
+    code_lang: String,
     /// Pile des listes ouvertes : `Some(n)` = numérotée (prochain numéro), `None` = puces.
     lists: Vec<Option<u64>>,
     /// Facteur appliqué à toutes les tailles de texte.
@@ -76,9 +83,12 @@ impl<'a> Renderer<'a> {
             emphasis: 0,
             strike: 0,
             link: 0,
+            links: Vec::new(),
+            open_links: Vec::new(),
             quote: 0,
             heading: None,
             code_block: false,
+            code_lang: String::new(),
             lists: Vec::new(),
             scale,
             table: None,
@@ -196,14 +206,25 @@ impl<'a> Renderer<'a> {
             Tag::Strong => self.strong += 1,
             Tag::Emphasis => self.emphasis += 1,
             Tag::Strikethrough => self.strike += 1,
-            Tag::Link { .. } => self.link += 1,
+            Tag::Link { dest_url, .. } => {
+                self.link += 1;
+                self.open_links
+                    .push((self.job.text.len(), dest_url.into_string()));
+            }
             Tag::BlockQuote(_) => {
                 self.flush();
                 self.quote += 1;
             }
-            Tag::CodeBlock(_) => {
+            Tag::CodeBlock(kind) => {
                 self.flush();
                 self.code_block = true;
+                // ` ```rust title ` : seul le premier mot compte.
+                self.code_lang = match kind {
+                    CodeBlockKind::Fenced(info) => {
+                        info.split_whitespace().next().unwrap_or("").to_owned()
+                    }
+                    CodeBlockKind::Indented => String::new(),
+                };
             }
             Tag::List(start) => {
                 self.flush();
@@ -248,7 +269,17 @@ impl<'a> Renderer<'a> {
             TagEnd::Strong => self.strong = self.strong.saturating_sub(1),
             TagEnd::Emphasis => self.emphasis = self.emphasis.saturating_sub(1),
             TagEnd::Strikethrough => self.strike = self.strike.saturating_sub(1),
-            TagEnd::Link => self.link = self.link.saturating_sub(1),
+            TagEnd::Link => {
+                self.link = self.link.saturating_sub(1);
+                if let Some((start, url)) = self.open_links.pop() {
+                    let end = self.job.text.len();
+                    if let Some(url) = crate::browser::target(&url)
+                        && end > start
+                    {
+                        self.links.push((start..end, url));
+                    }
+                }
+            }
             TagEnd::BlockQuote(_) => {
                 self.flush();
                 self.quote = self.quote.saturating_sub(1);
@@ -258,6 +289,8 @@ impl<'a> Renderer<'a> {
                 self.code_block = false;
             }
             TagEnd::TableCell => {
+                // Les liens des tableaux ne sont pas cliquables (cases dessinées à la main).
+                self.links.clear();
                 let cell = std::mem::take(&mut self.job);
                 if let Some(table) = &mut self.table {
                     table.row.push(cell);
@@ -296,10 +329,16 @@ impl<'a> Renderer<'a> {
             return;
         }
         let job = std::mem::take(&mut self.job);
+        let links = std::mem::take(&mut self.links);
         if self.code_block {
-            // Un bloc de code n'a qu'un seul style : on le reconstruit sans le retour à la ligne final.
+            // On reconstruit le bloc sans le retour à la ligne final : coloré selon son
+            // langage s'il est connu (`syntax`), sinon d'une seule couleur.
             let code = job.text.trim_end_matches('\n');
-            let job = LayoutJob::single_section(code.to_owned(), self.format(false));
+            let format = self.format(false);
+            let lang = std::mem::take(&mut self.code_lang);
+            let job = syntax::highlight(self.ui.ctx(), code, &lang, &format.font_id)
+                .unwrap_or_else(|| LayoutJob::single_section(code.to_owned(), format));
+            let scale = self.scale;
             Frame::new()
                 .fill(theme::CODE_BG)
                 .stroke(Stroke::new(1.0, theme::BORDER))
@@ -307,6 +346,16 @@ impl<'a> Renderer<'a> {
                 .inner_margin(Margin::same(12))
                 .show(self.ui, |ui| {
                     ui.set_width(ui.available_width());
+                    // Nom du langage, discret, en haut à droite (comme sur GitHub).
+                    if !lang.is_empty() {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                            ui.label(
+                                egui::RichText::new(lang.to_lowercase())
+                                    .font(FontId::new(11.0 * scale, FontFamily::Monospace))
+                                    .color(theme::TEXT_FAINT),
+                            );
+                        });
+                    }
                     ui.add(Label::new(job).wrap());
                 });
             self.ui.add_space(8.0);
@@ -324,7 +373,7 @@ impl<'a> Renderer<'a> {
                 .ui
                 .horizontal(|ui| {
                     ui.add_space(14.0 * quote as f32);
-                    ui.add(Label::new(job).wrap());
+                    text_with_links(ui, job, &links);
                 })
                 .response;
             let bar = Rect::from_x_y_ranges(
@@ -335,7 +384,7 @@ impl<'a> Renderer<'a> {
                 .painter()
                 .rect_filled(bar, CornerRadius::same(2), theme::ACCENT_DEEP);
         } else {
-            let response = self.ui.add(Label::new(job).wrap());
+            let response = text_with_links(self.ui, job, &links);
             if heading == Some(HeadingLevel::H1) {
                 // Souligné de vapeur sous le grand titre.
                 let r = response.rect;
@@ -496,6 +545,59 @@ fn column_cap(natural: &[f32], room: f32, min: f32) -> f32 {
     f32::INFINITY
 }
 
+/// Texte d'un bloc, dont les liens s'ouvrent au clic (main au survol). Sans lien :
+/// un simple `Label`. Le texte reste sélectionnable dans les deux cas.
+fn text_with_links(
+    ui: &mut egui::Ui,
+    job: LayoutJob,
+    links: &[(Range<usize>, String)],
+) -> egui::Response {
+    if links.is_empty() {
+        return ui.add(Label::new(job).wrap());
+    }
+    let (pos, galley, response) = Label::new(job)
+        .wrap()
+        .sense(egui::Sense::click())
+        .layout_in_ui(ui);
+    let hovered = response
+        .hover_pos()
+        .and_then(|p| link_at(&galley, p - pos, links));
+    egui::text_selection::LabelSelectionState::label_text_selection(
+        ui,
+        &response,
+        pos,
+        galley,
+        theme::TEXT,
+        Stroke::NONE,
+    );
+    // Après la sélection, qui mettrait sinon le curseur de texte par-dessus la main.
+    if let Some(url) = hovered {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        if response.clicked() {
+            crate::browser::open(url.to_owned());
+        }
+    }
+    response
+}
+
+/// Adresse du lien sous le point `rel` (relatif au texte), s'il y en a un.
+fn link_at<'a>(galley: &Galley, rel: Vec2, links: &'a [(Range<usize>, String)]) -> Option<&'a str> {
+    // Sur une ligne de texte, pas dans la marge ni après la fin d'une ligne courte.
+    if !galley.rows.iter().any(|r| r.rect().contains(rel.to_pos2())) {
+        return None;
+    }
+    let chars = galley.cursor_from_pos(rel).index;
+    let byte = galley
+        .text()
+        .char_indices()
+        .nth(chars.0)
+        .map_or(galley.text().len(), |(i, _)| i);
+    links
+        .iter()
+        .find(|(range, _)| range.start <= byte && byte <= range.end)
+        .map(|(_, url)| url.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,5 +610,89 @@ mod tests {
         assert_eq!(column_cap(&[50.0, 300.0, 400.0], 200.0, 40.0), 75.0);
         // Jamais plus étroit que le minimum (le tableau défilera).
         assert_eq!(column_cap(&[300.0, 300.0, 300.0], 90.0, 40.0), 40.0);
+    }
+
+    /// Blocs de code : colorés selon leur langage, dans les deux tailles ; un bloc sans
+    /// langage ou dans un langage inconnu reste d'une couleur.
+    #[test]
+    fn code_blocks_are_colored() {
+        let note = "```python\ndef f():\n    return 42\n```\n\n\
+                    ```\nsans langage\n```\n\n\
+                    ```brainfuck42\n+++\n```\n\n    indenté\n";
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts::definitions());
+        for compact in [false, true] {
+            let mut colors = Vec::new();
+            // Deux images : la seconde passe par le cache.
+            for _ in 0..2 {
+                let mut output = ctx.run_ui(Default::default(), |ui| {
+                    if compact {
+                        show_compact(ui, note);
+                    } else {
+                        show(ui, note);
+                    }
+                });
+                output.textures_delta.clear();
+                colors = output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) => Some(t.galley.job.sections.clone()),
+                        _ => None,
+                    })
+                    .flatten()
+                    .map(|section| section.format.color)
+                    .collect();
+            }
+            assert!(colors.contains(&theme::syntax::KEYWORD), "def non coloré");
+            assert!(colors.contains(&theme::syntax::NUMBER), "42 non coloré");
+            assert!(colors.contains(&theme::CODE_TEXT), "bloc sans langage");
+        }
+    }
+
+    /// Survoler un lien affiche la main ; le texte normal, non. (Pas de clic : il
+    /// ouvrirait vraiment Firefox.)
+    #[test]
+    fn hovering_a_link_shows_the_hand() {
+        let note = "Voir [le site de Jovian](https://example.com) ou [une note](note.md) ici.";
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts::definitions());
+        let frame = |events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| show(ui, note),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let output = frame(vec![]);
+        let text = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text().starts_with("Voir") => Some(t.clone()),
+                _ => None,
+            })
+            .expect("paragraphe affiché");
+        let at = |needle: &str| {
+            let chars = text.galley.text()[..text.galley.text().find(needle).unwrap()]
+                .chars()
+                .count();
+            let r = text
+                .galley
+                .pos_from_cursor(egui::text::CCursor::new(chars + 2));
+            text.pos + r.center().to_vec2()
+        };
+        let hand = |pos: Pos2| {
+            frame(vec![egui::Event::PointerMoved(pos)]);
+            frame(vec![]).platform_output.cursor_icon == egui::CursorIcon::PointingHand
+        };
+        assert!(hand(at("site")), "pas de main sur le lien web");
+        assert!(!hand(at("Voir")), "main sur du texte normal");
+        // Lien relatif : ne mène nulle part, donc pas cliquable.
+        assert!(!hand(at("une note")), "main sur un lien relatif");
     }
 }

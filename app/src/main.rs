@@ -1,5 +1,6 @@
 mod app;
 mod ask;
+mod browser;
 mod format;
 #[cfg(target_os = "macos")]
 mod menu;

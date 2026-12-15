@@ -2,6 +2,7 @@ pub mod ask_panel;
 pub mod fonts;
 pub mod markdown;
 pub mod sidebar;
+pub mod syntax;
 pub mod theme;
 pub mod topbar;
 pub mod vapeur;

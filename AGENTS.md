@@ -18,23 +18,25 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 | Fonctionnalité | État |
 | --- | --- |
 | Fenêtre sombre, barre de titre intégrée | ✅ |
-| **Thème « Brume jovienne »** (vert comme l'icône) : vapeur animée en fond, polices Nunito + JetBrains Mono, boutons et cartes animés, bulle d'erreur, Markdown restylé (voir « Thème » plus bas) | ✅ (à vérifier visuellement : intensité de la vapeur, fluidité) |
+| **Thème « Brume jovienne »** (vert comme l'icône) : vapeur animée en fond, polices Nunito + JetBrains Mono, boutons et cartes animés, bulle d'erreur, Markdown restylé (voir « Thème » plus bas) | ✅ |
 | Boutons en haut à droite : dossier, MD, panneau des notes, nouvelle note | ✅ |
 | Éditeur de texte Markdown | ✅ |
-| **⌘Z mot par mot** dans l'éditeur (avant : tout le passage tapé sans pause d'1 s était annulé d'un coup) | ✅ (testé, à vérifier à l'usage) |
+| **⌘Z mot par mot** dans l'éditeur (avant : tout le passage tapé sans pause d'1 s était annulé d'un coup) | ✅ |
 | ⌘S : enregistre en `.md` dans `~/Documents/Jovian/notes/` | ✅ |
 | Panneau des notes : liste et réouverture | ✅ |
-| Rendu MD : titres en grand, vrai gras et vrai italique, barré, listes, code, citations, **tableaux** (en-tête vert, alignement `:---:`, colonnes trop larges qui passent à la ligne, défilement horizontal s'il reste trop large) | ✅ (tableaux à vérifier visuellement) |
+| Rendu MD : titres en grand, vrai gras et vrai italique, barré, listes, code, citations, **tableaux** (en-tête vert, alignement `:---:`, colonnes trop larges qui passent à la ligne, défilement horizontal s'il reste trop large) | ✅ |
+| **Coloration des blocs de code** (aperçu MD et Ask Jovian) : ~200 langages (Rust, Swift, Dockerfile, TypeScript, Python, TOML…), couleurs du thème, nom du langage en haut à droite du bloc. Bloc sans langage ou inconnu : une seule couleur. | ✅ |
+| **Liens cliquables** dans l'aperçu MD et Ask Jovian : main au survol, clic → **Firefox** (navigateur par défaut si Firefox est absent ; `mailto:` → app par défaut). Les liens relatifs (`note.md`) et ceux des tableaux ne sont pas cliquables. Le texte reste sélectionnable. | ✅ |
 | Survol des notes du panneau : éclaircissement, lueur verte et carte qui monte, curseur main, contour au clavier (Tab) | ✅ |
 | Icône de l'app : macOS (`.app`), Windows (`.exe`), Linux (fenêtre) | ✅ |
 | Lenteur quand la souris passe sur les boutons du haut pendant un redimensionnement | ⚠️ infobulles supprimées, à revérifier (la vapeur animée redessine maintenant en continu à 30 i/s). Si ça rame : `theme::motion::AMBIENT = false`, puis piste suivante : rendu `glow` (OpenGL) au lieu de `wgpu`. |
 | Menu macOS Jovian : À propos, Masquer, Quitter | ✅ |
 | **Ask Jovian** : bouton alien à gauche de MD, panneau à droite (un seul des deux panneaux à la fois) avec un écran d'appel vidéo animé (Jovian derrière une vitre, balayage, parasites, indicateurs), la conversation et un champ de question. Claude reçoit la note en cours avec chaque question. Entrée envoie, Maj+Entrée va à la ligne, bouton Stop pendant la réponse, « Nouvelle conversation ». Les bulles de réponse ont une largeur fixe : un contenu trop large défile à l'intérieur au lieu de déborder. | ✅ (testé de bout en bout avec Claude Code, à vérifier visuellement) |
 | **Jovian modifie la note** : sur demande, Jovian ajoute, supprime, remplace du texte ou réécrit la note. Les changements s'appliquent à la fin de la réponse, dans l'éditeur (point « non enregistré », ⌘S pour enregistrer). Une carte par modification dans la conversation (lignes retirées en rouge, ajoutées en vert), et « Annuler les modifications » tant que la note n'a pas changé depuis. | ✅ (testé de bout en bout avec Claude Code, à vérifier visuellement) |
-| **Supprimer** : croix à droite de chaque note du panneau, met le fichier à la **corbeille** (récupérable). Si la note ouverte est supprimée, l'éditeur repart d'une note vide. En cas d'échec, un avertissement remplace la croix et l'erreur s'affiche dans une bulle en bas. | ✅ (intégré, à vérifier) |
+| **Supprimer** : croix à droite de chaque note du panneau, met le fichier à la **corbeille** (récupérable). Si la note ouverte est supprimée, l'éditeur repart d'une note vide. En cas d'échec, un avertissement remplace la croix et l'erreur s'affiche dans une bulle en bas. | ✅ |
 | **Renommer** : clic droit sur une note du panneau → Renommer. Un champ remplace la carte ; Entrée ou clic ailleurs valide, Échap annule. Le premier titre de la note devient le nouveau nom (ajouté en haut s'il n'y en a pas) et le fichier est renommé pareil (`mon-titre.md`, suffixe `-2` si pris). Si c'est la note ouverte, l'éditeur suit sans perdre les changements non enregistrés. | ✅ (testé, à vérifier visuellement) |
 | **Dossier** : bouton dossier dans la barre du haut, ouvre `~/Documents/Jovian/notes` (Finder, Explorateur, `xdg-open`) | ✅ (intégré, à vérifier) |
-| **Texte** : clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre. Réappliquer retire la mise en forme. Code sur plusieurs lignes → bloc ```. | ✅ (intégré, à vérifier, testé unitairement) |
+| **Texte** : clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre. Réappliquer retire la mise en forme. Code sur plusieurs lignes → bloc ```. | ✅ |
 | Système de plugins (fenêtre Jovian → Plugins…, recompilation et relance) | 🗑️ retiré : `plugin-api/`, `plugins-host/` et `plugins/` supprimés |
 | Autres idées du plan (claude, choix de thèmes, cloud, share) | ⏳ pas commencées, à intégrer directement dans l'app si on les fait |
 
@@ -42,6 +44,7 @@ Ce fichier s'adresse aux assistants IA (Claude Code, Codex, Cursor…) qui trava
 
 - Interface : **egui / eframe 0.38**, qui demande Rust 1.95 au minimum. Rendu graphique `wgpu`, le choix par défaut d'eframe.
 - Rendu Markdown : **maison**, avec `pulldown-cmark` (`app/src/ui/markdown.rs`). `egui_commonmark` a été abandonné : dans egui, « strong » change seulement la couleur du texte, donc il ne produit pas de vrai gras. Les tableaux (option `ENABLE_TABLES`) sont dessinés à la main (`Renderer::show_table`) : chaque case est mise en page à part, et `column_cap` partage la largeur disponible entre les colonnes trop larges, sans descendre sous 110 px (au-delà, le tableau défile).
+- Coloration du code : **`syntect`** (moteur de Sublime Text) avec les syntaxes de `bat` fournies par **`two-face`**, intégrées au binaire (rien n'est téléchargé ; +3,3 Mo, binaire release ≈ 21,7 Mo). Regex en pur Rust (`regex-fancy`), aucun thème Sublime : `ui/syntax.rs` construit un thème syntect à partir de `theme::syntax` (catégories → couleurs). Les syntaxes sont chargées au premier bloc de code (`OnceLock`, ~0,1 s une seule fois), et chaque bloc coloré est gardé dans le cache d'egui (`FrameCache`) pour ne pas recolorer à chaque image. Pas d'italique pour les commentaires : JetBrains Mono n'est embarquée qu'en droit. L'éditeur (texte brut) n'est pas coloré.
 - Polices **embarquées** dans le binaire (`app/assets/fonts/`, licence OFL) : **Nunito** (texte et interface, ronde mais lisible) et **JetBrains Mono** (code). Ce sont des polices variables : egui ne gère pas les graisses, donc chaque graisse (normal 500, gras 800, très gras 900, italiques) est enregistrée comme une famille nommée avec l'axe `wght` fixé par `FontTweak::coords` (`app/src/ui/fonts.rs`). Un test vérifie que le gras est bien plus large que le normal. Avant, c'était Helvetica Neue lue dans le système, absente sous Windows et Linux.
 - Pas d'infobulles : elles faisaient ramer l'app au survol, et le propriétaire n'en veut pas.
 - Pas de système de plugins : il a existé (crates recompilées par l'app elle-même), puis a été retiré pour garder l'app simple. Toutes les fonctionnalités sont dans la crate `jovian` (`app/`), seule membre du workspace.
@@ -79,6 +82,10 @@ claude -p --output-format stream-json --verbose --include-partial-messages \
 - Débordement : un panneau egui s'élargit tout seul si son contenu est plus large que lui. Chaque réponse est donc dans un `ScrollArea::horizontal` (elle garde la largeur de la bulle et ne défile que si un élément ne peut pas passer à la ligne), et les tableaux ont le leur. Les bulles de question sont dans une mise en page horizontale (alignées à droite), où egui ne fait pas passer le texte à la ligne : leur `Label` a donc `.wrap()`, sinon une longue question élargit le panneau et toutes les bulles sortent du cadre. Le test `wide_reply_stays_inside_panel` (longue question, tableau, code, carte de modification) vérifie que le panneau ne grandit pas et qu'aucun texte ne sort à gauche ni à droite.
 - Le champ de l'éditeur ne prend plus le focus tout seul si un autre champ l'a (sinon il volerait celui d'Ask Jovian quand la note est vide).
 
+### Liens
+
+`Renderer` note la place de chaque lien dans le texte du bloc (`links`, en octets) ; `text_with_links` met en page avec `Label::layout_in_ui`, trouve le lien sous la souris (`link_at` : `Galley::cursor_from_pos`) et dessine avec `LabelSelectionState::label_text_selection` pour garder la sélection. La main doit être demandée **après** cette fonction, qui remet sinon le curseur de texte (le test `hovering_a_link_shows_the_hand` l'attrape). Ouverture : `app/src/browser.rs` (`BROWSER = "Firefox"`, `open -a Firefox` sur macOS, repli sur le navigateur par défaut), dans un thread. Pas de clic simulé dans les tests : il ouvrirait vraiment Firefox.
+
 ### Clic droit de l'éditeur
 
 egui déplace le curseur dès qu'on appuie sur un bouton de la souris, même le droit, ce qui efface la sélection. L'app garde donc la sélection de l'image précédente et la remet au moment du clic droit (`JovianApp::editor_menu`). Les actions de mise en forme sont dans `app/src/format.rs` : elles travaillent sur la sélection **en octets** et la mettent à jour ; l'app la réapplique ensuite dans l'éditeur.
@@ -98,6 +105,7 @@ app/src/main.rs          lancement et configuration de la fenêtre, icône
 app/src/app.rs           écran principal, ⌘S, ⌘Z mot par mot, ouverture, création et suppression des notes, clic droit (+ test)
 app/src/ask.rs           Ask Jovian : lance Claude Code, lit sa réponse en flux (+ tests)
 app/src/note_edit.rs     modifications de la note par Jovian : lecture des blocs <modif>, application (+ tests)
+app/src/browser.rs       ouverture des liens dans Firefox (ou le navigateur par défaut) (+ test)
 app/src/notes.rs         dossier des notes, lecture, écriture, renommage, corbeille, ouverture du dossier (+ tests)
 app/src/format.rs        mise en forme Markdown de la sélection : gras, italique, code, titres (+ tests)
 app/src/menu.rs          barre de menus macOS (muda)
@@ -107,7 +115,8 @@ app/src/ui/widgets.rs    composants : bouton icône, carte de note, champ de ren
 app/src/ui/ask_panel.rs  panneau Ask Jovian : écran d'appel animé, conversation, cartes de modification, Annuler, saisie (+ tests)
 app/src/ui/topbar.rs     barre du haut et ses boutons
 app/src/ui/sidebar.rs    panneau des notes, clic droit → Renommer (+ test)
-app/src/ui/markdown.rs   rendu Markdown, tableaux compris (taille normale, ou compacte pour Ask Jovian) (+ test)
+app/src/ui/syntax.rs     coloration des blocs de code (syntect + two-face), thème tiré de theme::syntax (+ tests)
+app/src/ui/markdown.rs   rendu Markdown, tableaux et blocs de code colorés compris (taille normale, ou compacte pour Ask Jovian) (+ test)
 app/src/ui/fonts.rs      polices embarquées et graisses (+ test)
 app/build.rs             icône de l'exécutable Windows
 app/assets/              icônes générées (png, icns, ico), polices (fonts/, licences OFL), jovian.png (Ask Jovian)

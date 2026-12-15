@@ -59,6 +59,27 @@ pub const DANGER_BG: Color32 = Color32::from_rgb(0x2c, 0x14, 0x0e);
 pub const ADDED_BG: Color32 = Color32::from_rgb(0x1a, 0x2e, 0x0a);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x8c, 0xc2, 0x1a, 0x5a);
 
+/// Coloration des blocs de code (`ui/syntax.rs`), sur `CODE_BG`. Le texte sans
+/// catégorie reste en `CODE_TEXT`.
+pub mod syntax {
+    use super::Color32;
+
+    /// `fn`, `if`, `return`, `import`…
+    pub const KEYWORD: Color32 = super::ACCENT_BRIGHT;
+    /// Chaînes de caractères : jade, comme les liens.
+    pub const STRING: Color32 = super::LINK;
+    /// Commentaires : discrets.
+    pub const COMMENT: Color32 = super::TEXT_FAINT;
+    /// Nombres et constantes (`true`, `None`…) : ambre doux.
+    pub const NUMBER: Color32 = Color32::from_rgb(0xe3, 0xc0, 0x6e);
+    /// Noms de fonctions : lime pâle.
+    pub const FUNCTION: Color32 = Color32::from_rgb(0xd4, 0xf0, 0x9c);
+    /// Types, classes, attributs et balises : vert-bleu.
+    pub const TYPE: Color32 = Color32::from_rgb(0x7c, 0xc8, 0xd8);
+    /// Opérateurs et ponctuation.
+    pub const PUNCTUATION: Color32 = super::TEXT_DIM;
+}
+
 // ---------------------------------------------------------------------------
 // Formes
 
@@ -258,6 +279,13 @@ mod tests {
             ("accent / barre", ACCENT, over(BAR, bg), 4.5),
             ("erreur", DANGER, DANGER_BG, 4.5),
             ("ligne ajoutée", ACCENT_BRIGHT, ADDED_BG, 4.5),
+            ("code : mot-clé", syntax::KEYWORD, CODE_BG, 4.5),
+            ("code : chaîne", syntax::STRING, CODE_BG, 4.5),
+            ("code : commentaire", syntax::COMMENT, CODE_BG, 4.5),
+            ("code : nombre", syntax::NUMBER, CODE_BG, 4.5),
+            ("code : fonction", syntax::FUNCTION, CODE_BG, 4.5),
+            ("code : type", syntax::TYPE, CODE_BG, 4.5),
+            ("code : ponctuation", syntax::PUNCTUATION, CODE_BG, 4.5),
         ];
         for (name, fg, bg, min) in cases {
             let c = contrast(fg, bg);
