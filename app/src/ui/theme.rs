@@ -57,8 +57,11 @@ pub const DANGER_BG: Color32 = Color32::from_rgb(0x2c, 0x14, 0x0e);
 /// Lines added by Jovian (`ACCENT_BRIGHT` text); removed lines are
 /// `DANGER` on `DANGER_BG`.
 pub const ADDED_BG: Color32 = Color32::from_rgb(0x1a, 0x2e, 0x0a);
-/// Veil laid over the window while a file is dragged onto it.
-pub const DROP_VEIL: Color32 = Color32::from_rgba_unmultiplied_const(0x08, 0x0d, 0x05, 0xc8);
+/// Veil laid over the window (file dragged onto it, confirmation window).
+pub const VEIL: Color32 = Color32::from_rgba_unmultiplied_const(0x08, 0x0d, 0x05, 0xc8);
+/// ⌘F search: every match, and the current one (brighter).
+pub const FIND_MATCH: Color32 = Color32::from_rgb(0x2c, 0x4a, 0x12);
+pub const FIND_CURRENT: Color32 = Color32::from_rgb(0x46, 0x70, 0x0a);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x8c, 0xc2, 0x1a, 0x5a);
 
 /// Code block highlighting (`ui/syntax.rs`), on `CODE_BG`. Text without
@@ -279,16 +282,13 @@ mod tests {
             ("texte / tableau", TEXT, CODE_BG, 7.0),
             ("en-tête de tableau", ACCENT_BRIGHT, CARD_CURRENT, 4.5),
             ("texte / carte survolée", TEXT, CARD_HOVER, 7.0),
+            ("recherche : résultat", TEXT, FIND_MATCH, 7.0),
+            ("recherche : résultat courant", TEXT, FIND_CURRENT, 4.5),
             ("texte / note ouverte", TEXT, CARD_CURRENT, 4.5),
             ("texte secondaire / panneau", TEXT_DIM, over(PANEL, bg), 4.5),
             ("icône / accent", ON_ACCENT, ACCENT, 4.5),
             ("accent / barre", ACCENT, over(BAR, bg), 4.5),
-            (
-                "glisser un fichier",
-                ACCENT_BRIGHT,
-                over(DROP_VEIL, bg),
-                4.5,
-            ),
+            ("glisser un fichier", ACCENT_BRIGHT, over(VEIL, bg), 4.5),
             ("erreur", DANGER, DANGER_BG, 4.5),
             ("ligne ajoutée", ACCENT_BRIGHT, ADDED_BG, 4.5),
             ("code : mot-clé", syntax::KEYWORD, CODE_BG, 4.5),

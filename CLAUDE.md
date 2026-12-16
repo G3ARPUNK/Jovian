@@ -14,18 +14,21 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 ## Features
 
 - Top bar: Ask Jovian (alien), notes folder, open a file, MD preview, notes panel, new note. macOS menu (About, Hide, Quit).
+- Unsaved changes are never lost silently: opening another note or file, a new note, closing the window or ⌘Q first shows a confirmation (Enregistrer / Ne pas enregistrer / Annuler; Enter saves, Escape cancels). Moving a note to the trash does not ask.
 - External files: any text file (Markdown, plain text, scripts, config) opens with the "open a file" button (system picker) or by dropping it onto the window ("Déposer pour ouvrir" veil). Refused if not readable (not UTF-8, null byte, over 10 MB). ⌘S saves it in place. The MD preview only affects `.md` / `.markdown`. They do not appear in the notes panel.
-- Plain-text editor: ⌘S saves, ⌘Z word by word, right-click on a selection → Bold, Italic, Code, Heading, Subheading. Selecting with the mouse near the top or bottom scrolls the page (`edge_scroll`, settings in `theme::motion`).
-- MD preview: home-made rendering (headings, real bold, tables, highlighted code, links clickable into Firefox).
-- Notes panel: open, cross → trash, right-click → Rename.
-- **Ask Jovian**: chat with Claude about the current note; Jovian can also edit the note (with undo).
+- Plain-text editor: ⌘S saves, ⌘Z word by word, right-click on a selection → Bold, Italic, Code, Heading, Subheading. Selecting with the mouse near the top or bottom scrolls the page (`edge_scroll`, settings in `theme::motion`). ⌘F opens a floating search bar: match count, Enter / Shift+Enter or arrows to move, matches highlighted, Escape closes and selects the current match (switches the MD preview off).
+- MD preview: home-made rendering (headings, real bold, tables, highlighted code, links opened in the default browser).
+- Notes panel: search field at the top (title and content, case-insensitive, focused when the panel opens, Escape clears), open, cross → trash, right-click → Rename.
+- **Ask Jovian**: chat with Claude about the current note; Jovian can also edit the note (with undo). If Claude Code cannot be found, a help card (install, run `claude`, `/login`, Réessayer) replaces the conversation; sign-in errors are turned into a clear instruction (`ask::explain`).
 - "Brume jovienne" theme: green like the icon, animated vapour in the background, embedded Nunito + JetBrains Mono fonts.
-- To check visually: Ask Jovian, note edits, Rename, opening / dropping external files, edge scrolling. If the app lags on hover while resizing: `theme::motion::AMBIENT = false`, then try the `glow` renderer.
+- To check visually: Ask Jovian (and its help card), note edits, Rename, opening / dropping external files, edge scrolling, the confirmation window (including ⌘Q and the red button), ⌘F, the notes search. If the app lags on hover while resizing: `theme::motion::AMBIENT = false`, then try the `glow` renderer.
 - Ideas not done yet: theme choice, cloud, sharing.
 
 ## Important technical points
 
 - **Ask Jovian** (`ask.rs`, `ui/ask_panel.rs`): no API key, the app runs the installed Claude Code: `claude -p --output-format stream-json --verbose --include-partial-messages --tools "" --strict-mcp-config --no-session-persistence --system-prompt <Jovian>`. The note, history and question go through standard input; no tools, no saved session. `find_claude` also searches outside the `PATH` (app launched from the Finder). Model: `ask::MODEL`.
+- **Unsaved changes** (`app.rs`): actions that replace the text go through `JovianApp::request` with a `Pending` (Open, NewNote, Close); if dirty, `ui/confirm.rs` (`egui::Modal`) asks. Closing is caught in `App::logic` (it also runs while minimized): `close_requested` + dirty → `CancelClose`. The macOS Quit item is a custom `MenuItem` (⌘Q) sending `ViewportCommand::Close`, because muda's predefined Quit ends the app without a close request.
+- **⌘F** (`find.rs`, `ui/find_bar.rs`): `find::matches` gives case-insensitive byte ranges; while the bar is open the editor uses a `TextEdit::layouter` (`highlighted` in `app.rs`) with `theme::FIND_MATCH` / `FIND_CURRENT` backgrounds; the editor has a fixed id (`editor_id`) to get the focus back.
 - **Note edits** (`note_edit.rs`): Claude writes `<modif><avant>…</avant><apres>…</apres></modif>` or `<reecrire>…</reecrire>` (format in `SYSTEM_PROMPT`), applied to the editor's text when the reply ends.
 - Real calls to Claude are ignored tests: `cargo test -- --ignored`.
 - **egui pitfalls**:
@@ -45,15 +48,16 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 ## Structure
 
 ```
-app/src/main.rs, app.rs   startup; main screen, ⌘S, ⌘Z, notes, right-click, drag and drop
+app/src/main.rs, app.rs   startup; main screen, ⌘S, ⌘Z, ⌘F, notes, right-click, drag and drop, confirmation
 app/src/ask.rs            Ask Jovian (calling Claude Code)
 app/src/note_edit.rs      note edits by Jovian
 app/src/notes.rs          notes folder: listing, saving, renaming, trash
 app/src/files.rs          external text files: reading, Markdown or not, picker
+app/src/find.rs           ⌘F: finding matches in the text
 app/src/format.rs         formatting of the selection
-app/src/browser.rs        opening links
+app/src/browser.rs        opening links (default browser)
 app/src/menu.rs           macOS menu (muda)
-app/src/ui/               theme, vapeur, widgets, topbar, sidebar, ask_panel, markdown, syntax, fonts
+app/src/ui/               theme, vapeur, widgets, topbar, sidebar, ask_panel, confirm, find_bar, markdown, syntax, fonts
 app/build.rs, app/assets/ Windows icon; icons, fonts, jovian.png
 scripts/                  make-icons.sh, bundle-macos.sh
 ```

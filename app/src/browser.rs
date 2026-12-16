@@ -2,10 +2,6 @@
 
 use std::process::Command;
 
-/// Browser used for web links. If it is not installed, the system's default
-/// browser takes over.
-const BROWSER: &str = "Firefox";
-
 /// Openable address of a Markdown link: web (`https://…`, or `www.…` completed),
 /// `mailto:`… `None` for a relative link (`other-note.md`), which leads nowhere.
 pub fn target(url: &str) -> Option<String> {
@@ -19,52 +15,28 @@ pub fn target(url: &str) -> Option<String> {
     }
 }
 
-/// Opens `url`: web links in Firefox, the rest (`mailto:`…) with the default app.
+/// Opens `url` (web page, `mailto:`…) with the system's default app.
 /// Runs in a thread so the interface does not freeze meanwhile.
 pub fn open(url: String) {
     std::thread::spawn(move || {
-        let web = url.starts_with("http://") || url.starts_with("https://");
-        if !(web && run(firefox(&url))) {
-            run(default_app(&url));
-        }
+        let _ = default_app(&url).status();
     });
 }
 
-/// Runs the command and reports whether it succeeded (`false` if Firefox is missing, for example).
-fn run(mut cmd: Command) -> bool {
-    cmd.status().is_ok_and(|s| s.success())
-}
-
-fn firefox(url: &str) -> Command {
-    if cfg!(target_os = "macos") {
-        let mut cmd = Command::new("open");
-        cmd.args(["-a", BROWSER, url]);
-        cmd
-    } else if cfg!(windows) {
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "start", "", &BROWSER.to_lowercase(), url]);
-        cmd
-    } else {
-        let mut cmd = Command::new(BROWSER.to_lowercase());
-        cmd.arg(url);
-        cmd
-    }
-}
-
 fn default_app(url: &str) -> Command {
-    if cfg!(target_os = "macos") {
-        let mut cmd = Command::new("open");
-        cmd.arg(url);
-        cmd
+    let opener = if cfg!(target_os = "macos") {
+        "open"
     } else if cfg!(windows) {
-        let mut cmd = Command::new("cmd");
-        cmd.args(["/C", "start", "", url]);
-        cmd
+        "cmd"
     } else {
-        let mut cmd = Command::new("xdg-open");
-        cmd.arg(url);
-        cmd
+        "xdg-open"
+    };
+    let mut cmd = Command::new(opener);
+    if cfg!(windows) {
+        cmd.args(["/C", "start", ""]);
     }
+    cmd.arg(url);
+    cmd
 }
 
 #[cfg(test)]

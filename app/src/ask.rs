@@ -279,7 +279,7 @@ fn run(
         .and_then(|mut c| c.wait().ok());
     let stderr = stderr_reader.join().unwrap_or_default();
     if let Some(e) = final_error {
-        return Err(e);
+        return Err(explain(e));
     }
     match status {
         Some(s) if !s.success() && reply.lock().is_ok_and(|r| r.text.is_empty()) => {
@@ -287,11 +287,38 @@ fn run(
             Err(if detail.is_empty() {
                 format!("Claude Code s'est arrêté ({s}).")
             } else {
-                last_lines(detail, 6)
+                explain(last_lines(detail, 6))
             })
         }
         _ => Ok(()),
     }
+}
+
+/// Error shown when Claude Code is not signed in.
+pub const LOGIN_HELP: &str =
+    "Connecte-toi à Claude Code : lance `claude` dans un terminal, puis `/login`.";
+
+/// Turns Claude Code's sign-in errors into a clear instruction; other errors are kept.
+fn explain(error: String) -> String {
+    let lower = error.to_lowercase();
+    let signed_out = [
+        "/login",
+        "not logged in",
+        "invalid api key",
+        "please run /login",
+    ]
+    .iter()
+    .any(|hint| lower.contains(hint));
+    if signed_out {
+        LOGIN_HELP.to_owned()
+    } else {
+        error
+    }
+}
+
+/// Whether the `claude` executable can be found (see `find_claude`).
+pub fn claude_available() -> bool {
+    find_claude().is_some()
 }
 
 fn last_lines(text: &str, n: usize) -> String {
@@ -406,6 +433,16 @@ mod tests {
         );
         assert_eq!(parse_line(r#"{"type":"system","subtype":"init"}"#), None);
         assert_eq!(parse_line("pas du json"), None);
+    }
+
+    #[test]
+    fn sign_in_errors_are_explained() {
+        assert_eq!(
+            explain("Invalid API key · Please run /login".into()),
+            LOGIN_HELP
+        );
+        assert_eq!(explain("Not logged in".into()), LOGIN_HELP);
+        assert_eq!(explain("réseau coupé".into()), "réseau coupé");
     }
 
     /// Real call to Claude Code (slow, uses the signed-in account): only run with

@@ -209,6 +209,33 @@ pub fn rename_field(ui: &mut egui::Ui, text: &mut String, height: f32) -> egui::
         .inner
 }
 
+/// Search field at the top of the notes panel: magnifying glass, then the text.
+pub fn search_field(ui: &mut egui::Ui, text: &mut String) -> egui::Response {
+    egui::Frame::new()
+        .fill(theme::CARD)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(CornerRadius::same(radius::LG))
+        .inner_margin(egui::Margin::symmetric(12, 8))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS)
+                        .size(17.0)
+                        .color(theme::TEXT_FAINT),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(text)
+                        .frame(egui::Frame::NONE)
+                        .text_color(theme::TEXT)
+                        .hint_text(egui::RichText::new("Rechercher…").color(theme::TEXT_FAINT))
+                        .desired_width(f32::INFINITY),
+                )
+            })
+            .inner
+        })
+        .inner
+}
+
 /// A note's delete cross: on hover, a red pill appears under a
 /// thicker cross.
 /// `failed`: the last deletion failed, a warning replaces the cross.

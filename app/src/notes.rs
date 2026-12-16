@@ -9,6 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct NoteEntry {
     pub path: PathBuf,
     pub title: String,
+    /// Full text, for the notes panel search.
+    pub body: String,
 }
 
 /// Notes folder: `~/Documents/Jovian/notes` (or `~/Jovian/notes` without a Documents folder).
@@ -37,11 +39,9 @@ pub fn list() -> Vec<NoteEntry> {
             let modified = fs::metadata(&path)
                 .and_then(|m| m.modified())
                 .unwrap_or(UNIX_EPOCH);
-            let title = fs::read_to_string(&path)
-                .ok()
-                .and_then(|t| first_heading(&t))
-                .unwrap_or_else(|| file_stem(&path));
-            (modified, NoteEntry { path, title })
+            let body = fs::read_to_string(&path).unwrap_or_default();
+            let title = first_heading(&body).unwrap_or_else(|| file_stem(&path));
+            (modified, NoteEntry { path, title, body })
         })
         .collect();
     entries.sort_by_key(|e| std::cmp::Reverse(e.0));

@@ -1,13 +1,20 @@
 //! Native macOS menu bar: Jovian → About, Hide, Quit.
 //!
+//! Quit is a custom item (⌘Q) that asks the window to close, so unsaved changes
+//! can still be confirmed; the predefined one would end the app at once.
+//!
 //! No native Edit menu: it would intercept ⌘C / ⌘V before egui and break
 //! copy and paste in the editor.
 
-use muda::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
+use eframe::egui;
+use muda::accelerator::{Accelerator, Code, Modifiers};
+use muda::{AboutMetadata, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+
+const QUIT: &str = "quit";
 
 /// Installs the menu bar. Call on the main thread, once the app is running.
 /// The returned menu must stay alive as long as the app runs.
-pub fn install() -> Option<Menu> {
+pub fn install(ctx: &egui::Context) -> Option<Menu> {
     let about = PredefinedMenuItem::about(
         Some("À propos de Jovian"),
         Some(AboutMetadata {
@@ -26,11 +33,22 @@ pub fn install() -> Option<Menu> {
             &PredefinedMenuItem::hide_others(Some("Masquer les autres")),
             &PredefinedMenuItem::show_all(Some("Tout afficher")),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::quit(Some("Quitter Jovian")),
+            &MenuItem::with_id(
+                QUIT,
+                "Quitter Jovian",
+                true,
+                Some(Accelerator::new(Modifiers::META, Code::KeyQ)),
+            ),
         ],
     )
     .ok()?;
     let menu = Menu::with_items(&[&app_menu]).ok()?;
     menu.init_for_nsapp();
+    let ctx = ctx.clone();
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| {
+        if event.id() == QUIT {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    })));
     Some(menu)
 }

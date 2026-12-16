@@ -19,6 +19,14 @@ pub struct Renaming {
     focused: bool,
 }
 
+/// Notes search, at the top of the panel.
+#[derive(Default)]
+pub struct Search {
+    pub query: String,
+    /// Give the field the focus on the next frame (when the panel opens).
+    pub focus: bool,
+}
+
 /// Result of one display of the panel.
 #[derive(Default)]
 pub struct SidebarOutput {
@@ -30,7 +38,15 @@ pub struct SidebarOutput {
     pub renamed: Option<(PathBuf, String)>,
 }
 
-/// Draws the list. `failed` is the note whose deletion failed: a warning replaces
+/// Whether `note` matches the search `query` (already lowercase): in its title or its text.
+pub fn matches(note: &crate::notes::NoteEntry, query: &str) -> bool {
+    query.is_empty()
+        || note.title.to_lowercase().contains(query)
+        || note.body.to_lowercase().contains(query)
+}
+
+/// Draws the search field and the list. `search` filters the notes; Escape in the
+/// field clears it.  `failed` is the note whose deletion failed: a warning replaces
 /// its cross. `opened_at` is the time (egui) the panel was opened: the cards then
 /// slide into place one after another. `renaming`: the note whose name is being
 /// changed (a field replaces its card; Escape cancels).
@@ -41,11 +57,28 @@ pub fn show(
     failed: Option<&Path>,
     opened_at: f64,
     renaming: &mut Option<Renaming>,
+    search: &mut Search,
 ) -> SidebarOutput {
     let mut out = SidebarOutput::default();
+    let field = widgets::search_field(ui, &mut search.query);
+    if std::mem::take(&mut search.focus) {
+        field.request_focus();
+    }
+    if field.lost_focus() && ui.input(|i| i.key_pressed(Key::Escape)) {
+        search.query.clear();
+    }
+    ui.add_space(10.0);
+    let lower = search.query.trim().to_lowercase();
+    let shown: Vec<&crate::notes::NoteEntry> =
+        notes.iter().filter(|n| matches(n, &lower)).collect();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 10.0;
-        if notes.is_empty() {
+        if shown.is_empty() {
+            let empty = if notes.is_empty() {
+                "Aucune note"
+            } else {
+                "Aucun résultat"
+            };
             ui.add_space(24.0);
             ui.vertical_centered(|ui| {
                 ui.label(
@@ -53,10 +86,10 @@ pub fn show(
                         .font(FontId::proportional(34.0))
                         .color(theme::TEXT_FAINT),
                 );
-                ui.label(RichText::new("Aucune note").color(theme::TEXT_DIM));
+                ui.label(RichText::new(empty).color(theme::TEXT_DIM));
             });
         }
-        for (i, note) in notes.iter().enumerate() {
+        for (i, note) in shown.into_iter().enumerate() {
             let is_current = current == Some(note.path.as_path());
             let failed = failed == Some(note.path.as_path());
             let delay = motion::STAGGER * i.min(12) as f32;
@@ -115,6 +148,19 @@ mod tests {
     use super::*;
     use crate::notes::NoteEntry;
 
+    #[test]
+    fn search_matches_title_and_text() {
+        let note = NoteEntry {
+            path: PathBuf::from("/tmp/a.md"),
+            title: "Courses".into(),
+            body: "# Courses\nPommes et Café".into(),
+        };
+        assert!(matches(&note, ""));
+        assert!(matches(&note, "cours"));
+        assert!(matches(&note, "café"));
+        assert!(!matches(&note, "poires"));
+    }
+
     /// Rename field: type a name, Enter confirms; Escape cancels.
     #[test]
     fn rename_field_commits_on_enter_and_cancels_on_escape() {
@@ -123,6 +169,7 @@ mod tests {
         let notes = [NoteEntry {
             path: PathBuf::from("/tmp/vieux.md"),
             title: "Vieux".into(),
+            body: "# Vieux\ncontenu".into(),
         }];
         let key = |key| Event::Key {
             key,
@@ -145,7 +192,10 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| out = show(ui, &notes, None, None, -10.0, renaming),
+                |ui| {
+                    let mut search = Search::default();
+                    out = show(ui, &notes, None, None, -10.0, renaming, &mut search);
+                },
             );
             output.textures_delta.clear();
             out.renamed

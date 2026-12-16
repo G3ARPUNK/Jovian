@@ -10,7 +10,7 @@ use egui_phosphor::regular as icons;
 
 use super::theme::{self, motion, radius};
 use super::{markdown, widgets};
-use crate::ask::{Ask, EditState, Reply};
+use crate::ask::{self, Ask, EditState, Reply};
 use crate::note_edit::{self, Op, Segment};
 
 const JOVIAN: &[u8] = include_bytes!("../../assets/jovian.png");
@@ -39,6 +39,8 @@ pub struct AskPanel {
     /// and the conversation makes room for it.
     input_height: f32,
     texture: Option<TextureHandle>,
+    /// Whether Claude Code was found (checked once, again with "Réessayer").
+    claude_found: Option<bool>,
 }
 
 impl AskPanel {
@@ -64,6 +66,14 @@ impl AskPanel {
         let texture = self.texture(ui.ctx()).clone();
         screen(ui, rect, &texture, activity);
         ui.add_space(8.0);
+
+        // Without Claude Code, a help card replaces the conversation.
+        if !*self.claude_found.get_or_insert_with(ask::claude_available) {
+            if setup_help(ui) {
+                self.claude_found = None;
+            }
+            return;
+        }
 
         // Conversation.
         let input_height = self.input_height.max(INPUT_HEIGHT);
@@ -447,6 +457,60 @@ fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
     } else {
         ui.label(faint("La note a changé depuis ces modifications."));
     }
+}
+
+/// Card shown when Claude Code cannot be found: how to install it and sign in.
+/// Returns `true` when "Réessayer" is clicked.
+fn setup_help(ui: &mut egui::Ui) -> bool {
+    const INSTALL_URL: &str = "https://claude.com/claude-code";
+    let mut retry = false;
+    Frame::new()
+        .fill(theme::CARD)
+        .stroke(Stroke::new(1.0, theme::BORDER))
+        .corner_radius(CornerRadius::same(radius::LG))
+        .inner_margin(Margin::same(16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 8.0;
+            ui.label(
+                RichText::new(format!("{}  Jovian a besoin de Claude Code", icons::PLUG))
+                    .size(16.0)
+                    .color(theme::ACCENT_BRIGHT),
+            );
+            ui.add(
+                egui::Label::new(
+                    RichText::new(
+                        "Ask Jovian passe par Claude Code, installé sur ton ordinateur. \
+                         Il est introuvable pour l'instant.",
+                    )
+                    .size(14.0)
+                    .color(theme::TEXT_DIM),
+                )
+                .wrap(),
+            );
+            let steps = [
+                "1.  Installe Claude Code :",
+                "2.  Lance `claude` une fois dans un terminal.",
+                "3.  Connecte-toi (`/login`), puis reviens ici.",
+            ];
+            for (i, step) in steps.iter().enumerate() {
+                ui.add(egui::Label::new(RichText::new(*step).size(14.0).color(theme::TEXT)).wrap());
+                if i == 0 {
+                    let link = ui.add(egui::Link::new(
+                        RichText::new(INSTALL_URL).size(14.0).color(theme::LINK),
+                    ));
+                    if link.clicked() {
+                        crate::browser::open(INSTALL_URL.to_owned());
+                    }
+                }
+            }
+            ui.add_space(4.0);
+            let button = egui::Button::new(
+                RichText::new(format!("{}  Réessayer", icons::ARROWS_CLOCKWISE)).size(14.0),
+            );
+            retry = ui.add(button).clicked();
+        });
+    retry
 }
 
 /// Pseudo-random number between 0 and 1 (screen noise, no dependency).

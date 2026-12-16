@@ -651,7 +651,7 @@ mod tests {
     }
 
     /// Hovering a link shows the hand; normal text does not. (No click: it would
-    /// really open Firefox.)
+    /// really open the browser.)
     #[test]
     fn hovering_a_link_shows_the_hand() {
         let note = "Voir [le site de Jovian](https://example.com) ou [une note](note.md) ici.";

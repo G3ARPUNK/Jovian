@@ -1,4 +1,6 @@
 pub mod ask_panel;
+pub mod confirm;
+pub mod find_bar;
 pub mod fonts;
 pub mod markdown;
 pub mod sidebar;

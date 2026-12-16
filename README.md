@@ -15,11 +15,12 @@ A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain 
 
 ## Features
 
-- **Editor**: plain-text editing, ⌘S to save, ⌘Z undoes word by word. Right-click a selection to make it bold, italic, code, a heading or a subheading. Selecting text near the top or bottom edge scrolls the page.
-- **Markdown preview** (MD button): headings, bold, tables, task lists, syntax-highlighted code blocks (~200 languages) and clickable links.
-- **Notes panel**: lists your notes; click to open, the cross moves a note to the trash, right-click to rename it.
+- **Editor**: plain-text editing, ⌘S to save, ⌘Z undoes word by word, ⌘F to search the note (matches highlighted). Right-click a selection to make it bold, italic, code, a heading or a subheading. Selecting text near the top or bottom edge scrolls the page.
+- **Never lose your text**: opening another note, creating one or quitting with unsaved changes asks first whether to save them.
+- **Markdown preview** (MD button): headings, bold, tables, task lists, syntax-highlighted code blocks (~200 languages) and links that open in your default browser.
+- **Notes panel**: lists your notes with a search field (titles and content); click to open, the cross moves a note to the trash, right-click to rename it.
 - **Open any text file**: Markdown, plain text, scripts, config files… with the open-file button or by dropping the file onto the window. It is saved in place, like in any text editor. The MD preview only applies to Markdown files.
-- **Ask Jovian** (the alien): a cosmic video call with Jovian, who answers questions about the current note and can edit it for you (with undo). Powered by Claude: [Claude Code](https://claude.com/claude-code) must be installed and signed in (run `claude` once in a terminal). No API key needed.
+- **Ask Jovian** (the alien): a cosmic video call with Jovian, who answers questions about the current note and can edit it for you (with undo). Powered by Claude: [Claude Code](https://claude.com/claude-code) must be installed and signed in (run `claude` once in a terminal). No API key needed; if Claude Code is missing, the panel explains how to set it up.
 - **"Brume jovienne" theme**: green like the icon, with slowly drifting vapour in the background and the Nunito and JetBrains Mono fonts built in.
 
 The interface is in French.
