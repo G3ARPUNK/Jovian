@@ -12,6 +12,7 @@ pub enum TopbarAction {
     TogglePreview,
     ToggleAsk,
     OpenFolder,
+    OpenFile,
 }
 
 pub struct TopbarState {
@@ -44,6 +45,10 @@ pub fn show(ui: &mut egui::Ui, state: &TopbarState) -> Option<TopbarAction> {
         save_indicator(ui, state.dirty);
         if icon_button(ui, icons::FOLDER_OPEN, false).clicked() {
             action = Some(TopbarAction::OpenFolder);
+        }
+        // Ouvrir n'importe quel `.md` ou `.txt` du disque.
+        if icon_button(ui, icons::FILE_ARROW_UP, false).clicked() {
+            action = Some(TopbarAction::OpenFile);
         }
     });
     action

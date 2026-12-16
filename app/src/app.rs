@@ -8,6 +8,7 @@ use eframe::egui::{
 };
 use egui_phosphor::regular as icons;
 
+use crate::files;
 use crate::format::{self, Style};
 use crate::notes::{self, NoteEntry};
 use crate::ui::ask_panel::AskPanel;
@@ -43,6 +44,8 @@ pub struct JovianApp {
     /// Le contenu affiché a changé (autre note, aperçu MD) : il apparaît en fondu.
     view_changed: bool,
     view_since: f64,
+    /// Position de défilement imposée pendant une sélection à la souris (voir `edge_scroll`).
+    drag_scroll: Option<f32>,
     #[cfg(target_os = "macos")]
     _menu: Option<muda::Menu>,
 }
@@ -71,6 +74,7 @@ impl JovianApp {
             sidebar_opened_at: 0.0,
             view_changed: false,
             view_since: 0.0,
+            drag_scroll: None,
             #[cfg(target_os = "macos")]
             _menu: crate::menu::install(),
         }
@@ -242,8 +246,9 @@ impl JovianApp {
             });
     }
 
+    /// Ouvre une note ou n'importe quel fichier texte (refusé s'il n'est pas lisible).
     fn open(&mut self, path: PathBuf) {
-        match notes::load(&path) {
+        match files::read_text(&path) {
             Ok(text) => {
                 self.saved_text = text.clone();
                 self.text = text;
@@ -251,8 +256,46 @@ impl JovianApp {
                 self.status = None;
                 self.view_changed = true;
             }
-            Err(e) => self.status = Some(format!("Impossible d'ouvrir la note : {e}")),
+            Err(e) => self.status = Some(format!("Impossible d'ouvrir le fichier : {e}")),
         }
+    }
+
+    /// Fichiers glissés dans la fenêtre : le premier est ouvert (s'il est lisible).
+    /// Pendant le survol, un voile invite à le déposer.
+    fn drop_files(&mut self, ctx: &egui::Context) {
+        let (hovering, dropped) = ctx.input(|i| {
+            let dropped: Vec<PathBuf> = i
+                .raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect();
+            (!i.raw.hovered_files.is_empty(), dropped)
+        });
+        if let Some(path) = dropped.into_iter().next() {
+            self.open(path);
+        }
+
+        let t = ctx.animate_bool_with_time(Id::unique("drop-veil"), hovering, motion::FAST);
+        if t <= 0.0 {
+            return;
+        }
+        let screen = ctx.content_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(Order::Foreground, Id::unique("drop")));
+        painter.rect_filled(screen, 0, theme::DROP_VEIL.gamma_multiply(t));
+        painter.rect_stroke(
+            screen.shrink(12.0),
+            CornerRadius::same(theme::radius::XL),
+            Stroke::new(2.0, theme::ACCENT.gamma_multiply(t)),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            screen.center(),
+            Align2::CENTER_CENTER,
+            format!("{}   Déposer pour ouvrir", icons::FILE_ARROW_DOWN),
+            egui::FontId::proportional(22.0),
+            theme::ACCENT_BRIGHT.gamma_multiply(t),
+        );
     }
 }
 
@@ -315,6 +358,11 @@ impl eframe::App for JovianApp {
                 self.preview = !self.preview;
                 self.view_changed = true;
             }
+            Some(topbar::TopbarAction::OpenFile) => {
+                if let Some(path) = files::pick() {
+                    self.open(path);
+                }
+            }
             Some(topbar::TopbarAction::OpenFolder) => {
                 if let Err(e) = notes::open_dir() {
                     self.status = Some(format!("Impossible d'ouvrir le dossier des notes : {e}"));
@@ -323,6 +371,7 @@ impl eframe::App for JovianApp {
             None => {}
         }
 
+        self.drop_files(&ctx);
         self.toast(&ctx);
 
         // Panneau des notes.
@@ -395,7 +444,9 @@ impl eframe::App for JovianApp {
             self.open(path);
         }
 
-        // Éditeur / rendu.
+        // Éditeur / rendu. Un fichier qui n'est pas du Markdown (texte, script, config…)
+        // reste en texte brut, même avec l'aperçu MD allumé.
+        let preview = self.preview && self.current_path.as_deref().is_none_or(files::is_markdown);
         if std::mem::take(&mut self.view_changed) {
             self.view_since = now;
         }
@@ -406,9 +457,14 @@ impl eframe::App for JovianApp {
                 let t = widgets::appear(ui, self.view_since, 0.0, motion::SLOW);
                 ui.multiply_opacity(t);
                 ui.add_space((1.0 - t) * 18.0);
-                ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                    if self.preview {
+                let mut area = ScrollArea::vertical().auto_shrink(false);
+                if let Some(y) = self.drag_scroll {
+                    area = area.vertical_scroll_offset(y);
+                }
+                let scroll = area.show(ui, |ui| {
+                    if preview {
                         markdown::show(ui, &self.text);
+                        None
                     } else {
                         let editor = TextEdit::multiline(&mut self.text)
                             .frame(Frame::NONE)
@@ -428,7 +484,13 @@ impl eframe::App for JovianApp {
                         }
                         word_undo_point(ui, &output, &self.text);
                         self.editor_menu(ui, output);
+                        edge_scroll(ui, &response)
                     }
+                });
+                let max = (scroll.content_size.y - scroll.inner_rect.height()).max(0.0);
+                self.drag_scroll = scroll.inner.map(|step| {
+                    let y = self.drag_scroll.unwrap_or(scroll.state.clamped_offset().y);
+                    (y + step).clamp(0.0, max)
                 });
             });
     }
@@ -465,6 +527,41 @@ fn word_undo_point(ui: &egui::Ui, output: &TextEditOutput, text: &str) {
     }
 }
 
+/// Sélection à la souris : quand le pointeur s'approche du haut ou du bas de la zone
+/// visible (ou en sort), la page défile, d'autant plus vite qu'il est loin. Retourne
+/// le pas de défilement de cette image (`None` hors sélection). Pendant la sélection,
+/// l'app impose elle-même la position (`drag_scroll`) : sinon egui, qui fait défiler
+/// la page pour garder le curseur visible, saccade.
+fn edge_scroll(ui: &egui::Ui, editor: &egui::Response) -> Option<f32> {
+    if !editor.dragged() {
+        return None;
+    }
+    let (pointer, dt) = ui.input(|i| (i.pointer.latest_pos(), i.stable_dt.min(0.1)));
+    let visible = ui.clip_rect();
+    let speed = pointer.map_or(0.0, |p| edge_speed(p.y, visible.top(), visible.bottom()));
+    if speed != 0.0 {
+        // Continuer à défiler même si la souris ne bouge plus.
+        ui.ctx().request_repaint();
+    }
+    Some(speed * dt)
+}
+
+/// Vitesse de défilement (px/s, positive vers le bas) pour un pointeur à la hauteur `y`
+/// dans une zone visible allant de `top` à `bottom`.
+fn edge_speed(y: f32, top: f32, bottom: f32) -> f32 {
+    let zone = motion::EDGE_SCROLL_ZONE;
+    let depth = if y < top + zone {
+        y - (top + zone)
+    } else if y > bottom - zone {
+        y - (bottom - zone)
+    } else {
+        return 0.0;
+    };
+    // Démarrage en douceur (courbe au carré), pleine vitesse à deux zones de profondeur.
+    let t = (depth / (2.0 * zone)).clamp(-1.0, 1.0);
+    t * t.abs() * motion::EDGE_SCROLL_SPEED
+}
+
 /// Position en octets du `chars`-ième caractère de `text`.
 fn byte_offset(text: &str, chars: usize) -> usize {
     text.char_indices()
@@ -493,6 +590,17 @@ fn style_icon(style: Style) -> &'static str {
 mod tests {
     use super::*;
     use egui::{Context, Event, RawInput};
+
+    #[test]
+    fn edge_speed_zones() {
+        let zone = motion::EDGE_SCROLL_ZONE;
+        assert_eq!(edge_speed(300.0, 0.0, 600.0), 0.0);
+        assert!(edge_speed(zone / 2.0, 0.0, 600.0) < 0.0);
+        assert!(edge_speed(600.0 - zone / 2.0, 0.0, 600.0) > 0.0);
+        // Loin hors de la vue : vitesse maximale, pas plus.
+        assert_eq!(edge_speed(5000.0, 0.0, 600.0), motion::EDGE_SCROLL_SPEED);
+        assert_eq!(edge_speed(-5000.0, 0.0, 600.0), -motion::EDGE_SCROLL_SPEED);
+    }
 
     /// Taper « bonjour le monde » d'une traite puis ⌘Z ne retire que le dernier mot.
     #[test]

@@ -57,6 +57,8 @@ pub const DANGER_BG: Color32 = Color32::from_rgb(0x2c, 0x14, 0x0e);
 /// Lignes ajoutées par Jovian (texte `ACCENT_BRIGHT`) ; les lignes retirées sont en
 /// `DANGER` sur `DANGER_BG`.
 pub const ADDED_BG: Color32 = Color32::from_rgb(0x1a, 0x2e, 0x0a);
+/// Voile posé sur la fenêtre pendant qu'on y glisse un fichier.
+pub const DROP_VEIL: Color32 = Color32::from_rgba_unmultiplied_const(0x08, 0x0d, 0x05, 0xc8);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x8c, 0xc2, 0x1a, 0x5a);
 
 /// Coloration des blocs de code (`ui/syntax.rs`), sur `CODE_BG`. Le texte sans
@@ -122,6 +124,10 @@ pub mod motion {
     pub const SLOW: f32 = 0.4;
     /// Décalage entre l'apparition de deux cartes de note.
     pub const STAGGER: f32 = 0.04;
+    /// Sélection à la souris près du haut ou du bas de l'éditeur : la page défile.
+    /// Zone sensible (px depuis le bord) et vitesse maximale (px par seconde).
+    pub const EDGE_SCROLL_ZONE: f32 = 40.0;
+    pub const EDGE_SCROLL_SPEED: f32 = 1400.0;
 
     pub use eframe::egui::emath::easing::{back_out, cubic_out};
 }
@@ -277,6 +283,12 @@ mod tests {
             ("texte secondaire / panneau", TEXT_DIM, over(PANEL, bg), 4.5),
             ("icône / accent", ON_ACCENT, ACCENT, 4.5),
             ("accent / barre", ACCENT, over(BAR, bg), 4.5),
+            (
+                "glisser un fichier",
+                ACCENT_BRIGHT,
+                over(DROP_VEIL, bg),
+                4.5,
+            ),
             ("erreur", DANGER, DANGER_BG, 4.5),
             ("ligne ajoutée", ACCENT_BRIGHT, ADDED_BG, 4.5),
             ("code : mot-clé", syntax::KEYWORD, CODE_BG, 4.5),

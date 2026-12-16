@@ -13,13 +13,14 @@ App de prise de notes Markdown minimaliste en Rust (egui/eframe 0.38, Rust ≥ 1
 
 ## Fonctionnalités
 
-- Barre du haut : Ask Jovian (alien), dossier des notes, aperçu MD, panneau des notes, nouvelle note. Menu macOS (À propos, Masquer, Quitter).
-- Éditeur en texte brut : ⌘S enregistre, ⌘Z mot par mot, clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre.
+- Barre du haut : Ask Jovian (alien), dossier des notes, ouvrir un fichier, aperçu MD, panneau des notes, nouvelle note. Menu macOS (À propos, Masquer, Quitter).
+- Fichiers externes : n'importe quel fichier texte (Markdown, texte, scripts, config) s'ouvre avec le bouton « ouvrir un fichier » (sélecteur du système) ou en le glissant dans la fenêtre (voile « Déposer pour ouvrir »). Refusé s'il n'est pas lisible (pas UTF-8, octet nul, plus de 10 Mo). ⌘S l'enregistre sur place. L'aperçu MD n'agit que sur `.md` / `.markdown`. Ils n'apparaissent pas dans le panneau des notes.
+- Éditeur en texte brut : ⌘S enregistre, ⌘Z mot par mot, clic droit sur une sélection → Gras, Italique, Code, Titre, Sous-titre. Sélectionner à la souris près du haut ou du bas fait défiler la page (`edge_scroll`, réglages dans `theme::motion`).
 - Aperçu MD : rendu maison (titres, vrai gras, tableaux, code coloré, liens cliquables vers Firefox).
 - Panneau des notes : ouvrir, croix → corbeille, clic droit → Renommer.
 - **Ask Jovian** : discussion avec Claude sur la note en cours ; Jovian peut aussi modifier la note (avec annulation).
 - Thème « Brume jovienne » : vert comme l'icône, vapeur animée en fond, polices Nunito + JetBrains Mono embarquées.
-- À valider visuellement : Ask Jovian, modification de la note, Renommer. Si l'app rame au survol pendant un redimensionnement : `theme::motion::AMBIENT = false`, puis essayer le rendu `glow`.
+- À valider visuellement : Ask Jovian, modification de la note, Renommer, ouverture / glisser de fichiers externes. Si l'app rame au survol pendant un redimensionnement : `theme::motion::AMBIENT = false`, puis essayer le rendu `glow`.
 - Idées pas encore faites : choix de thèmes, cloud, partage.
 
 ## Points techniques importants
@@ -35,6 +36,7 @@ App de prise de notes Markdown minimaliste en Rust (egui/eframe 0.38, Rust ≥ 1
   - Pour les liens, demander le curseur main après `text_with_links`. Pas de clic simulé dans les tests (ça ouvrirait Firefox).
 - **Markdown** : `pulldown-cmark` + rendu maison (`ui/markdown.rs`), parce que `egui_commonmark` ne fait pas de vrai gras. Coloration : `syntect` + `two-face` (`ui/syntax.rs`, thème tiré de `theme::syntax`).
 - **Polices** variables : chaque graisse est une famille nommée avec `wght` fixé (`ui/fonts.rs`).
+- Sélecteur de fichiers : `rfd` (appel synchrone ; portail XDG sous Linux, sans GTK). Glisser-déposer : `i.raw.dropped_files` / `hovered_files` lus dans `JovianApp::drop_files`.
 - Pas de menu Édition natif (il volerait ⌘C / ⌘V à egui). Corbeille via `trash` (`NSFileManager` sur macOS).
 - **Noms de fichiers** : tirés du premier titre (`# Mon Titre` → `mon-titre.md`, sinon `note-<horodatage>.md`, suffixe `-2` si pris). Renommer change le titre puis le fichier.
 - Icônes générées depuis `icon.png` par `scripts/make-icons.sh` ; `scripts/bundle-macos.sh` crée `Jovian.app`.
@@ -46,6 +48,7 @@ app/src/main.rs, app.rs   lancement ; écran principal, ⌘S, ⌘Z, notes, clic 
 app/src/ask.rs            Ask Jovian (appel à Claude Code)
 app/src/note_edit.rs      modifications de la note par Jovian
 app/src/notes.rs          fichiers : lecture, écriture, renommage, corbeille
+app/src/files.rs          fichiers texte externes : lecture, Markdown ou non, sélecteur
 app/src/format.rs         mise en forme de la sélection
 app/src/browser.rs        ouverture des liens
 app/src/menu.rs           menu macOS (muda)
