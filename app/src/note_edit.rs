@@ -1,35 +1,35 @@
-//! Modifications de la note par Jovian.
+//! Edits to the note by Jovian.
 //!
-//! Claude n'a aucun outil : pour modifier la note, il écrit dans sa réponse des blocs
-//! balisés, que l'app applique au texte de l'éditeur (en mémoire, on enregistre avec ⌘S) :
+//! Claude has no tools: to edit the note, it writes tagged blocks in its reply,
+//! which the app applies to the editor's text (in memory, saving is done with ⌘S):
 //!
 //! ```text
 //! <modif>
 //! <avant>
-//! passage exact de la note
+//! exact passage from the note
 //! </avant>
 //! <apres>
-//! nouveau texte
+//! new text
 //! </apres>
 //! </modif>
 //! ```
 //!
-//! `<avant>` vide : `<apres>` est ajouté à la fin. `<apres>` vide : le passage est
-//! supprimé. `<reecrire>…</reecrire>` remplace toute la note.
+//! Empty `<avant>`: `<apres>` is appended at the end. Empty `<apres>`: the passage is
+//! deleted. `<reecrire>…</reecrire>` replaces the whole note.
 
-/// Une modification demandée par Jovian.
+/// An edit requested by Jovian.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
-    /// Remplace `avant` par `apres` (suppression si `apres` est vide).
+    /// Replaces `avant` with `apres` (deletion if `apres` is empty).
     Replace { avant: String, apres: String },
-    /// Ajoute du texte à la fin de la note.
+    /// Appends text at the end of the note.
     Append(String),
-    /// Remplace toute la note.
+    /// Replaces the whole note.
     Rewrite(String),
 }
 
 impl Op {
-    /// Libellé affiché sur la carte de la modification.
+    /// Label shown on the edit's card.
     pub fn label(&self) -> &'static str {
         match self {
             Op::Replace { apres, .. } if apres.is_empty() => "Supprimé",
@@ -40,26 +40,26 @@ impl Op {
     }
 }
 
-/// Morceau d'une réponse de Jovian.
+/// Piece of a Jovian reply.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Segment {
-    /// Texte normal (Markdown), affiché tel quel.
+    /// Normal text (Markdown), shown as is.
     Text(String),
-    /// Bloc de modification complet.
+    /// Complete edit block.
     Edit(Op),
-    /// Bloc commencé mais pas encore terminé (la réponse arrive encore).
+    /// Block started but not finished yet (the reply is still arriving).
     Pending,
 }
 
-/// Balises ouvrantes reconnues, avec leur balise fermante.
+/// Recognized opening tags, with their closing tag.
 const BLOCKS: [(&str, &str); 2] = [("<modif>", "</modif>"), ("<reecrire>", "</reecrire>")];
 
-/// Découpe une réponse en texte normal et blocs de modification.
+/// Splits a reply into normal text and edit blocks.
 pub fn split(reply: &str) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut rest = reply;
     loop {
-        // Prochain bloc, quel que soit son type.
+        // Next block, whatever its kind.
         let next = BLOCKS
             .iter()
             .filter_map(|&(open, close)| rest.find(open).map(|i| (i, open, close)))
@@ -81,7 +81,7 @@ pub fn split(reply: &str) -> Vec<Segment> {
     }
 }
 
-/// Les modifications contenues dans une réponse terminée.
+/// The edits contained in a finished reply.
 pub fn ops(reply: &str) -> Vec<Op> {
     split(reply)
         .into_iter()
@@ -92,8 +92,8 @@ pub fn ops(reply: &str) -> Vec<Op> {
         .collect()
 }
 
-/// La réponse sans ses blocs, pour l'historique renvoyé à Claude (il reçoit déjà la note
-/// à jour : inutile de lui renvoyer le texte des modifications).
+/// The reply without its blocks, for the history sent back to Claude (it already
+/// receives the updated note: no need to send it the text of the edits again).
 pub fn summarize(reply: &str) -> String {
     split(reply)
         .into_iter()
@@ -107,8 +107,8 @@ pub fn summarize(reply: &str) -> String {
         .to_owned()
 }
 
-/// Applique `ops` à `note`, dans l'ordre. Un résultat par modification : celles qui
-/// échouent (passage introuvable) ne changent rien, les autres s'appliquent quand même.
+/// Applies `ops` to `note`, in order. One result per edit: those that fail
+/// (passage not found) change nothing, the others still apply.
 pub fn apply(note: &mut String, ops: &[Op]) -> Vec<Result<(), String>> {
     ops.iter().map(|op| apply_one(note, op)).collect()
 }
@@ -123,7 +123,7 @@ fn apply_one(note: &mut String, op: &Op) -> Result<(), String> {
             note.push_str(text);
         }
         Op::Replace { avant, apres } => {
-            // Correspondance exacte, sinon sans les espaces et retours à la ligne autour.
+            // Exact match, otherwise without the surrounding spaces and line breaks.
             let found = note
                 .find(avant.as_str())
                 .map(|i| (i, avant.len()))
@@ -137,8 +137,8 @@ fn apply_one(note: &mut String, op: &Op) -> Result<(), String> {
                 return Err("Passage introuvable, rien n'a changé.".into());
             };
             let mut end = start + len;
-            // Suppression d'une ligne entière : retirer aussi son retour à la ligne, pour
-            // ne pas laisser de ligne vide.
+            // Deleting a whole line: also remove its line break, so as not to
+            // leave an empty line.
             let whole_line = start == 0 || note[..start].ends_with('\n');
             if apres.is_empty() && whole_line && note[end..].starts_with('\n') {
                 end += 1;
@@ -155,8 +155,8 @@ fn push_text(segments: &mut Vec<Segment>, text: &str) {
     }
 }
 
-/// Pendant le flux, la réponse peut se terminer par le début d'une balise (`<mod`) :
-/// on le cache pour ne pas l'afficher une fraction de seconde.
+/// While streaming, the reply can end with the start of a tag (`<mod`):
+/// it is hidden so it does not flash for a fraction of a second.
 fn cut_partial_tag(text: &str) -> &str {
     if let Some(i) = text.rfind('<') {
         let tail = &text[i..];
@@ -186,7 +186,7 @@ fn parse_block(open: &str, body: &str) -> Option<Op> {
     }
 }
 
-/// Contenu de la première balise `<nom>…</nom>` de `body` (un des `names`).
+/// Content of the first `<name>…</name>` tag in `body` (one of `names`).
 fn inner<'a>(body: &'a str, names: &[&str]) -> Option<&'a str> {
     names.iter().find_map(|name| {
         let open = format!("<{name}>");
@@ -197,7 +197,7 @@ fn inner<'a>(body: &'a str, names: &[&str]) -> Option<&'a str> {
     })
 }
 
-/// Retire un retour à la ligne juste après la balise ouvrante et juste avant la fermante.
+/// Removes a line break right after the opening tag and right before the closing one.
 fn trim_newlines(text: &str) -> &str {
     let text = text
         .strip_prefix("\r\n")
@@ -236,7 +236,7 @@ mod tests {
             split("<reecrire>\n# Nouveau\n</reecrire>"),
             vec![Segment::Edit(Op::Rewrite("# Nouveau".into()))]
         );
-        // Variante accentuée, suppression.
+        // Accented variant, deletion.
         assert_eq!(
             ops("<modif><avant>x</avant><après></après></modif>"),
             vec![replace("x", "")]
@@ -253,7 +253,7 @@ mod tests {
             split("Je modifie.\n<mod"),
             vec![Segment::Text("Je modifie.\n".into())]
         );
-        // Un « < » ordinaire reste affiché.
+        // An ordinary "<" stays displayed.
         assert_eq!(split("a < b"), vec![Segment::Text("a < b".into())]);
     }
 
@@ -273,7 +273,7 @@ mod tests {
         assert!(results[..3].iter().all(Result::is_ok));
         assert!(results[3].is_err());
 
-        // Espaces en trop autour du passage cherché.
+        // Extra spaces around the searched passage.
         let mut note = String::from("Une phrase.\nUne autre.");
         assert!(apply(&mut note, &[replace("  Une autre.\n", "Fin.")])[0].is_ok());
         assert_eq!(note, "Une phrase.\nFin.");

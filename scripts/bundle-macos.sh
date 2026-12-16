@@ -1,6 +1,6 @@
 #!/bin/sh
-# Compile Jovian en release et crée target/release/Jovian.app (avec l'icône).
-# Usage : ./scripts/bundle-macos.sh [--install]   (--install copie l'app dans /Applications)
+# Builds Jovian in release mode and creates target/release/Jovian.app (with the icon).
+# Usage: ./scripts/bundle-macos.sh [--install]   (--install copies the app to /Applications)
 set -e
 cd "$(dirname "$0")/.."
 

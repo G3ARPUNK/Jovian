@@ -1,11 +1,11 @@
-//! Barre du haut : les boutons, alignés à droite.
+//! Top bar: the buttons, aligned to the right.
 
 use eframe::egui::{self, Align, Layout};
 use egui_phosphor::regular as icons;
 
 use super::widgets::{icon_button, save_indicator};
 
-/// Action déclenchée par un bouton de la barre.
+/// Action triggered by a bar button.
 pub enum TopbarAction {
     NewNote,
     ToggleSidebar,
@@ -22,7 +22,7 @@ pub struct TopbarState {
     pub dirty: bool,
 }
 
-/// Dessine les boutons et retourne l'action cliquée, s'il y en a une.
+/// Draws the buttons and returns the clicked action, if any.
 pub fn show(ui: &mut egui::Ui, state: &TopbarState) -> Option<TopbarAction> {
     let mut action = None;
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -37,16 +37,16 @@ pub fn show(ui: &mut egui::Ui, state: &TopbarState) -> Option<TopbarAction> {
         if icon_button(ui, "MD", state.preview).clicked() {
             action = Some(TopbarAction::TogglePreview);
         }
-        // Ask Jovian : appel vidéo avec Jovian (Claude) sur la note en cours.
+        // Ask Jovian: video call with Jovian (Claude) about the current note.
         if icon_button(ui, icons::ALIEN, state.ask_open).clicked() {
             action = Some(TopbarAction::ToggleAsk);
         }
-        // Point « non enregistré » (⌘S pour enregistrer), puis coche après l'enregistrement.
+        // "Unsaved" dot (⌘S to save), then a check mark after saving.
         save_indicator(ui, state.dirty);
         if icon_button(ui, icons::FOLDER_OPEN, false).clicked() {
             action = Some(TopbarAction::OpenFolder);
         }
-        // Ouvrir n'importe quel `.md` ou `.txt` du disque.
+        // Open any text file from disk.
         if icon_button(ui, icons::FILE_ARROW_UP, false).clicked() {
             action = Some(TopbarAction::OpenFile);
         }

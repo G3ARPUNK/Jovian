@@ -1,13 +1,13 @@
-//! Ouverture des liens des notes dans le navigateur.
+//! Opens links from notes in the browser.
 
 use std::process::Command;
 
-/// Navigateur utilisé pour les liens web. S'il n'est pas installé, le navigateur par
-/// défaut du système prend le relais.
+/// Browser used for web links. If it is not installed, the system's default
+/// browser takes over.
 const BROWSER: &str = "Firefox";
 
-/// Adresse ouvrable d'un lien Markdown : web (`https://…`, ou `www.…` complété),
-/// `mailto:`… `None` pour un lien relatif (`autre-note.md`), qui ne mène nulle part.
+/// Openable address of a Markdown link: web (`https://…`, or `www.…` completed),
+/// `mailto:`… `None` for a relative link (`other-note.md`), which leads nowhere.
 pub fn target(url: &str) -> Option<String> {
     let url = url.trim();
     if url.starts_with("www.") {
@@ -19,8 +19,8 @@ pub fn target(url: &str) -> Option<String> {
     }
 }
 
-/// Ouvre `url` : les liens web dans Firefox, le reste (`mailto:`…) avec l'app par défaut.
-/// Lancé dans un thread : l'interface ne se fige pas pendant ce temps.
+/// Opens `url`: web links in Firefox, the rest (`mailto:`…) with the default app.
+/// Runs in a thread so the interface does not freeze meanwhile.
 pub fn open(url: String) {
     std::thread::spawn(move || {
         let web = url.starts_with("http://") || url.starts_with("https://");
@@ -30,7 +30,7 @@ pub fn open(url: String) {
     });
 }
 
-/// Lance la commande et dit si elle a réussi (`false` si Firefox est absent, par exemple).
+/// Runs the command and reports whether it succeeded (`false` if Firefox is missing, for example).
 fn run(mut cmd: Command) -> bool {
     cmd.status().is_ok_and(|s| s.success())
 }

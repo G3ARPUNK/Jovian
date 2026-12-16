@@ -1,5 +1,5 @@
-//! Panneau de droite : liste des notes enregistrées, avec une croix pour mettre
-//! chaque note à la corbeille, et un clic droit pour la renommer.
+//! Right panel: list of saved notes, with a cross to move each note
+//! to the trash, and a right-click to rename it.
 
 use std::path::{Path, PathBuf};
 
@@ -11,29 +11,29 @@ use super::widgets;
 
 const HEIGHT: f32 = 52.0;
 
-/// Note en cours de renommage : son chemin et le nom tapé.
+/// Note being renamed: its path and the typed name.
 pub struct Renaming {
     pub path: PathBuf,
     pub text: String,
-    /// Le champ a déjà reçu le focus (on le lui donne une seule fois, à l'ouverture).
+    /// The field has already received focus (it is given only once, when opening).
     focused: bool,
 }
 
-/// Résultat d'un affichage du panneau.
+/// Result of one display of the panel.
 #[derive(Default)]
 pub struct SidebarOutput {
-    /// Note cliquée, à ouvrir.
+    /// Clicked note, to open.
     pub clicked: Option<PathBuf>,
-    /// Note dont la croix a été cliquée, à mettre à la corbeille.
+    /// Note whose cross was clicked, to move to the trash.
     pub deleted: Option<PathBuf>,
-    /// Renommage validé (Entrée ou clic ailleurs) : la note et son nouveau nom.
+    /// Rename confirmed (Enter or click elsewhere): the note and its new name.
     pub renamed: Option<(PathBuf, String)>,
 }
 
-/// Dessine la liste. `failed` est la note dont la suppression a échoué : un avertissement
-/// remplace sa croix. `opened_at` est l'heure (egui) d'ouverture du panneau : les cartes
-/// glissent alors en place l'une après l'autre. `renaming` : la note dont le nom est en
-/// train d'être changé (un champ remplace sa carte ; Échap annule).
+/// Draws the list. `failed` is the note whose deletion failed: a warning replaces
+/// its cross. `opened_at` is the time (egui) the panel was opened: the cards then
+/// slide into place one after another. `renaming`: the note whose name is being
+/// changed (a field replaces its card; Escape cancels).
 pub fn show(
     ui: &mut egui::Ui,
     notes: &[crate::notes::NoteEntry],
@@ -63,7 +63,7 @@ pub fn show(
             let t = widgets::appear(ui, opened_at, delay, motion::SLOW);
             let size = Vec2::new(ui.available_width(), HEIGHT);
             ui.allocate_ui_with_layout(size, Layout::right_to_left(Align::Center), |ui| {
-                // Apparition : fondu et glissement vers la droite.
+                // Entrance: fade and slide to the right.
                 ui.multiply_opacity(t);
                 ui.add_space((1.0 - t) * 28.0);
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -73,7 +73,7 @@ pub fn show(
                         field.request_focus();
                         r.focused = true;
                     } else if field.lost_focus() {
-                        // Entrée ou clic ailleurs : on valide. Échap : on annule.
+                        // Enter or click elsewhere: confirm. Escape: cancel.
                         if !ui.input(|i| i.key_pressed(Key::Escape)) {
                             out.renamed = Some((r.path.clone(), r.text.clone()));
                         }
@@ -115,7 +115,7 @@ mod tests {
     use super::*;
     use crate::notes::NoteEntry;
 
-    /// Champ de renommage : on tape un nom, Entrée valide ; Échap annule.
+    /// Rename field: type a name, Enter confirms; Escape cancels.
     #[test]
     fn rename_field_commits_on_enter_and_cancels_on_escape() {
         let ctx = Context::default();

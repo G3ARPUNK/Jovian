@@ -1,6 +1,6 @@
-//! Mise en forme du texte sélectionné (menu du clic droit de l'éditeur) : gras, italique,
-//! code, titre ou sous-titre, en syntaxe Markdown.
-//! Chaque action est réversible : la réappliquer retire la mise en forme.
+//! Formatting of the selected text (editor right-click menu): bold, italic,
+//! code, heading or subheading, in Markdown syntax.
+//! Every action is reversible: applying it again removes the formatting.
 
 use std::ops::Range;
 
@@ -13,7 +13,7 @@ pub enum Style {
     Subtitle,
 }
 
-/// Entrées du menu, dans l'ordre d'affichage.
+/// Menu entries, in display order.
 pub const ACTIONS: [(&str, Style); 5] = [
     ("Gras", Style::Bold),
     ("Italique", Style::Italic),
@@ -22,7 +22,7 @@ pub const ACTIONS: [(&str, Style); 5] = [
     ("Sous-titre", Style::Subtitle),
 ];
 
-/// Applique (ou retire) `style` sur la sélection `sel` (en octets) et met `sel` à jour.
+/// Applies (or removes) `style` on the selection `sel` (in bytes) and updates `sel`.
 pub fn apply(text: &mut String, sel: &mut Range<usize>, style: Style) {
     match style {
         Style::Bold => toggle_inline(text, sel, '*', 2),
@@ -34,11 +34,11 @@ pub fn apply(text: &mut String, sel: &mut Range<usize>, style: Style) {
     }
 }
 
-/// Entoure la sélection de `width` fois `marker` (`**gras**`, `*italique*`, `` `code` ``),
-/// ou retire ces marqueurs s'ils sont déjà là.
+/// Wraps the selection in `width` times `marker` (`**bold**`, `*italic*`, `` `code` ``),
+/// or removes these markers if they are already there.
 fn toggle_inline(text: &mut String, sel: &mut Range<usize>, marker: char, width: usize) {
-    // `**mot** ` sélectionné en entier → on travaille sur `mot` : les espaces et les
-    // marqueurs du bord restent dehors (Markdown n'accepte pas `** mot**`).
+    // `**word** ` fully selected → work on `word`: the spaces and the edge markers
+    // stay outside (Markdown does not accept `** word**`).
     let selected = &text[sel.clone()];
     let inner = selected.trim_matches(|c: char| c.is_whitespace() || c == marker);
     if inner.is_empty() {
@@ -54,7 +54,7 @@ fn toggle_inline(text: &mut String, sel: &mut Range<usize>, marker: char, width:
         .count();
     let right = text[end..].chars().take_while(|&c| c == marker).count();
     let present = match (marker, width) {
-        // `***x***` est à la fois en gras et en italique.
+        // `***x***` is both bold and italic.
         ('*', 1) => (left == 1 || left >= 3) && (right == 1 || right >= 3),
         _ => left >= width && right >= width,
     };
@@ -72,10 +72,10 @@ fn toggle_inline(text: &mut String, sel: &mut Range<usize>, marker: char, width:
     }
 }
 
-/// Plage des lignes entières couvertes par la sélection.
+/// Range of the whole lines covered by the selection.
 fn line_range(text: &str, sel: &Range<usize>) -> Range<usize> {
     let start = text[..sel.start].rfind('\n').map_or(0, |i| i + 1);
-    // Une sélection qui s'arrête juste après un retour à la ligne n'inclut pas la ligne suivante.
+    // A selection ending right after a line break does not include the next line.
     let end = if sel.end > sel.start && text[..sel.end].ends_with('\n') {
         sel.end - 1
     } else {
@@ -85,7 +85,7 @@ fn line_range(text: &str, sel: &Range<usize>) -> Range<usize> {
     start..end.max(start)
 }
 
-/// Entoure les lignes sélectionnées d'un bloc de code ```.
+/// Wraps the selected lines in a ``` code block.
 fn code_block(text: &mut String, sel: &mut Range<usize>) {
     let lines = line_range(text, sel);
     text.insert_str(lines.end, "\n```");
@@ -93,8 +93,8 @@ fn code_block(text: &mut String, sel: &mut Range<usize>) {
     *sel = lines.start + 4..lines.end + 4;
 }
 
-/// Transforme les lignes sélectionnées en titres de niveau `level`, ou les remet en texte
-/// normal si elles sont déjà toutes à ce niveau.
+/// Turns the selected lines into level-`level` headings, or back into normal text
+/// if they are all already at that level.
 fn toggle_heading(text: &mut String, sel: &mut Range<usize>, level: usize) {
     let lines = line_range(text, sel);
     let parsed: Vec<(usize, &str)> = text[lines.clone()].split('\n').map(heading).collect();
@@ -118,7 +118,7 @@ fn toggle_heading(text: &mut String, sel: &mut Range<usize>, level: usize) {
     text.replace_range(lines, &replaced);
 }
 
-/// Niveau de titre d'une ligne (0 si ce n'en est pas un) et son contenu sans les `#`.
+/// Heading level of a line (0 if it is not one) and its content without the `#`.
 fn heading(line: &str) -> (usize, &str) {
     let hashes = line.chars().take_while(|&c| c == '#').count();
     match &line[hashes..] {
@@ -132,8 +132,8 @@ fn heading(line: &str) -> (usize, &str) {
 mod tests {
     use super::*;
 
-    /// Applique `style` à la première occurrence de `target` et retourne le texte
-    /// et ce qui est sélectionné ensuite.
+    /// Applies `style` to the first occurrence of `target` and returns the text
+    /// and what is selected afterwards.
     fn run(text: &str, target: &str, style: Style) -> (String, String) {
         let start = text.find(target).unwrap();
         let mut text = text.to_owned();
@@ -150,14 +150,14 @@ mod tests {
             ("un **mot**".into(), "mot".into())
         );
         assert_eq!(run("un **mot**", "mot", Style::Bold).0, "un mot");
-        // Sélection qui inclut les marqueurs et un espace.
+        // Selection that includes the markers and a space.
         assert_eq!(
             run("un **mot** ici", "**mot** ", Style::Bold).0,
             "un mot ici"
         );
         assert_eq!(run("un été", "été", Style::Italic).0, "un *été*");
         assert_eq!(run("un *mot*", "mot", Style::Italic).0, "un mot");
-        // Le gras n'est pas de l'italique, et inversement.
+        // Bold is not italic, and vice versa.
         assert_eq!(run("un **mot**", "mot", Style::Italic).0, "un ***mot***");
         assert_eq!(run("un ***mot***", "mot", Style::Italic).0, "un **mot**");
         assert_eq!(run("un *mot*", "mot", Style::Bold).0, "un ***mot***");

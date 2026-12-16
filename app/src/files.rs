@@ -1,22 +1,22 @@
-//! Fichiers externes : n'importe quel fichier texte du disque (Markdown, texte, scripts,
-//! configuration…), ouvert avec le bouton « Ouvrir un fichier » ou glissé dans la
-//! fenêtre. Ils sont enregistrés sur place.
+//! External files: any text file on disk (Markdown, plain text, scripts,
+//! configuration…), opened with the "Open a file" button or dropped onto the
+//! window. They are saved in place.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Au-delà, l'éditeur deviendrait trop lent : on refuse d'ouvrir.
+/// Beyond this, the editor would get too slow: opening is refused.
 const MAX_SIZE: u64 = 10 * 1024 * 1024;
 
-/// Fichier Markdown (`.md`, `.markdown`) : le seul que l'aperçu MD affecte.
+/// Markdown file (`.md`, `.markdown`): the only kind the MD preview affects.
 pub fn is_markdown(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown"))
 }
 
-/// Lit un fichier s'il s'agit de texte lisible (UTF-8, sans octet nul, taille raisonnable).
+/// Reads a file if it is readable text (UTF-8, no null byte, reasonable size).
 pub fn read_text(path: &Path) -> io::Result<String> {
     if fs::metadata(path)?.len() > MAX_SIZE {
         return Err(io::Error::new(
@@ -32,7 +32,7 @@ pub fn read_text(path: &Path) -> io::Result<String> {
     String::from_utf8(bytes).map_err(|_| not_text())
 }
 
-/// Sélecteur de fichiers du système, ouvert sur tous les fichiers.
+/// The system file picker, showing all files.
 pub fn pick() -> Option<PathBuf> {
     rfd::FileDialog::new()
         .set_title("Ouvrir un fichier")

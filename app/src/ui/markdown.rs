@@ -1,8 +1,8 @@
-//! Rendu Markdown maison (pulldown-cmark → `LayoutJob` egui).
+//! Home-made Markdown rendering (pulldown-cmark → egui `LayoutJob`).
 //!
-//! Gère : titres (tailles), gras, italique, barré, code, blocs de code, listes
-//! (puces, numéros, cases à cocher), citations, liens, séparateurs et tableaux.
-//! Couleurs et polices : `theme`.
+//! Handles: headings (sizes), bold, italic, strikethrough, code, code blocks, lists
+//! (bullets, numbers, checkboxes), quotes, links, separators and tables.
+//! Colors and fonts: `theme`.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -21,7 +21,7 @@ pub fn show(ui: &mut egui::Ui, text: &str) {
     show_scaled(ui, text, 1.0);
 }
 
-/// Version plus petite, pour les réponses de Jovian dans le panneau Ask Jovian.
+/// Smaller version, for Jovian's replies in the Ask Jovian panel.
 pub fn show_compact(ui: &mut egui::Ui, text: &str) {
     show_scaled(ui, text, 0.82);
 }
@@ -47,29 +47,29 @@ struct Renderer<'a> {
     emphasis: u32,
     strike: u32,
     link: u32,
-    /// Liens du bloc en cours : passage (en octets dans `job`) et adresse.
+    /// Links of the current block: span (in bytes in `job`) and address.
     links: Vec<(Range<usize>, String)>,
-    /// Liens ouverts mais pas encore refermés : début du passage et adresse.
+    /// Links opened but not yet closed: start of the span and address.
     open_links: Vec<(usize, String)>,
     quote: u32,
     heading: Option<HeadingLevel>,
     code_block: bool,
-    /// Langage du bloc de code en cours (` ```rust ` → `rust`), pour la coloration.
+    /// Language of the current code block (` ```rust ` → `rust`), for highlighting.
     code_lang: String,
-    /// Pile des listes ouvertes : `Some(n)` = numérotée (prochain numéro), `None` = puces.
+    /// Stack of open lists: `Some(n)` = numbered (next number), `None` = bullets.
     lists: Vec<Option<u64>>,
-    /// Facteur appliqué à toutes les tailles de texte.
+    /// Factor applied to every text size.
     scale: f32,
-    /// Tableau en cours de lecture : il est dessiné d'un coup à sa fin.
+    /// Table being read: it is drawn all at once when it ends.
     table: Option<Table>,
     table_head: bool,
-    /// Nombre de tableaux déjà dessinés (identifiant de leur zone de défilement).
+    /// Number of tables already drawn (identifier of their scroll area).
     tables: usize,
 }
 
 struct Table {
     align: Vec<Alignment>,
-    /// Une case = un `LayoutJob` (le texte garde gras, code, liens…). La première ligne est l'en-tête.
+    /// One cell = one `LayoutJob` (the text keeps bold, code, links…). The first row is the header.
     rows: Vec<Vec<LayoutJob>>,
     row: Vec<LayoutJob>,
 }
@@ -149,7 +149,7 @@ impl<'a> Renderer<'a> {
         self.job.append(text, 0.0, format);
     }
 
-    /// Puce, numéro ou case à cocher, en couleur d'accent.
+    /// Bullet, number or checkbox, in the accent color.
     fn push_marker(&mut self, text: &str, family: FontFamily) {
         let format = TextFormat {
             font_id: FontId::new(BODY_SIZE * self.scale, family),
@@ -183,7 +183,7 @@ impl<'a> Renderer<'a> {
                 self.ui.add_space(12.0);
             }
             Event::TaskListMarker(done) => {
-                // Le texte de la tâche suit l'icône ; une tâche faite a une case pleine.
+                // The task text follows the icon; a done task has a filled box.
                 let (icon, family) = if done {
                     (icons::CHECK_SQUARE, fonts::icons_fill())
                 } else {
@@ -218,7 +218,7 @@ impl<'a> Renderer<'a> {
             Tag::CodeBlock(kind) => {
                 self.flush();
                 self.code_block = true;
-                // ` ```rust title ` : seul le premier mot compte.
+                // ` ```rust title `: only the first word counts.
                 self.code_lang = match kind {
                     CodeBlockKind::Fenced(info) => {
                         info.split_whitespace().next().unwrap_or("").to_owned()
@@ -289,7 +289,7 @@ impl<'a> Renderer<'a> {
                 self.code_block = false;
             }
             TagEnd::TableCell => {
-                // Les liens des tableaux ne sont pas cliquables (cases dessinées à la main).
+                // Links in tables are not clickable (cells drawn by hand).
                 self.links.clear();
                 let cell = std::mem::take(&mut self.job);
                 if let Some(table) = &mut self.table {
@@ -322,17 +322,17 @@ impl<'a> Renderer<'a> {
         }
     }
 
-    /// Affiche le bloc en cours (paragraphe, titre, élément de liste…) et repart à zéro.
+    /// Shows the current block (paragraph, heading, list item…) and starts over.
     fn flush(&mut self) {
-        // Dans un tableau, le texte reste dans sa case jusqu'à la fin du tableau.
+        // In a table, the text stays in its cell until the end of the table.
         if self.job.is_empty() || self.table.is_some() {
             return;
         }
         let job = std::mem::take(&mut self.job);
         let links = std::mem::take(&mut self.links);
         if self.code_block {
-            // On reconstruit le bloc sans le retour à la ligne final : coloré selon son
-            // langage s'il est connu (`syntax`), sinon d'une seule couleur.
+            // Rebuild the block without the final line break: highlighted according to its
+            // language if known (`syntax`), otherwise in a single color.
             let code = job.text.trim_end_matches('\n');
             let format = self.format(false);
             let lang = std::mem::take(&mut self.code_lang);
@@ -346,7 +346,7 @@ impl<'a> Renderer<'a> {
                 .inner_margin(Margin::same(12))
                 .show(self.ui, |ui| {
                     ui.set_width(ui.available_width());
-                    // Nom du langage, discret, en haut à droite (comme sur GitHub).
+                    // Language name, discreet, at the top right (like on GitHub).
                     if !lang.is_empty() {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                             ui.label(
@@ -386,9 +386,9 @@ impl<'a> Renderer<'a> {
         } else {
             let response = text_with_links(self.ui, job, &links);
             if heading == Some(HeadingLevel::H1) {
-                // Souligné de vapeur sous le grand titre.
+                // Vapour underline below the large heading.
                 let r = response.rect;
-                // Sans dépasser du bord (bulle d'Ask Jovian).
+                // Without going past the edge (Ask Jovian bubble).
                 let max = self.ui.max_rect().right() - r.left();
                 let line = Rect::from_min_size(
                     r.left_bottom() + Vec2::new(0.0, 4.0),
@@ -401,9 +401,9 @@ impl<'a> Renderer<'a> {
         self.ui.add_space(if in_list { 2.0 } else { 8.0 });
     }
 
-    /// Dessine un tableau : en-tête en couleur d'accent, lignes de séparation, alignement
-    /// des colonnes (`:---:`). Les colonnes trop larges passent à la ligne ; s'il reste trop
-    /// large (beaucoup de colonnes), il défile horizontalement au lieu de déborder.
+    /// Draws a table: header in the accent color, separator lines, column alignment
+    /// (`:---:`). Columns that are too wide wrap; if it is still too wide (many
+    /// columns), it scrolls horizontally instead of overflowing.
     fn show_table(&mut self, table: Table) {
         let cols = table.rows.iter().map(Vec::len).max().unwrap_or(0);
         if cols == 0 {
@@ -415,7 +415,7 @@ impl<'a> Renderer<'a> {
             ui.fonts_mut(|f| f.layout_job(job))
         };
 
-        // Largeur naturelle de chaque colonne, puis plafond commun si ça ne tient pas.
+        // Natural width of each column, then a common cap if it does not fit.
         let mut natural = vec![0.0_f32; cols];
         let rows: Vec<Vec<Arc<Galley>>> = table
             .rows
@@ -472,7 +472,7 @@ impl<'a> Renderer<'a> {
                 let painter = ui.painter();
                 let radius = CornerRadius::same(theme::radius::MD);
                 painter.rect_filled(rect, radius, theme::CODE_BG);
-                // En-tête.
+                // Header.
                 let head = Rect::from_min_size(rect.min, Vec2::new(size.x, heights[0]));
                 painter.rect_filled(
                     head,
@@ -529,8 +529,8 @@ impl<'a> Renderer<'a> {
     }
 }
 
-/// Largeur maximale d'une colonne pour que le tableau tienne dans `room` : les colonnes
-/// étroites gardent leur taille, les larges se partagent le reste (jamais sous `min`).
+/// Maximum width of a column so the table fits in `room`: narrow columns
+/// keep their size, wide ones share the rest (never below `min`).
 fn column_cap(natural: &[f32], room: f32, min: f32) -> f32 {
     let mut widths = natural.to_vec();
     widths.sort_by(f32::total_cmp);
@@ -545,8 +545,8 @@ fn column_cap(natural: &[f32], room: f32, min: f32) -> f32 {
     f32::INFINITY
 }
 
-/// Texte d'un bloc, dont les liens s'ouvrent au clic (main au survol). Sans lien :
-/// un simple `Label`. Le texte reste sélectionnable dans les deux cas.
+/// Text of a block whose links open on click (hand on hover). Without links:
+/// a plain `Label`. The text stays selectable in both cases.
 fn text_with_links(
     ui: &mut egui::Ui,
     job: LayoutJob,
@@ -570,7 +570,7 @@ fn text_with_links(
         theme::TEXT,
         Stroke::NONE,
     );
-    // Après la sélection, qui mettrait sinon le curseur de texte par-dessus la main.
+    // After the selection, which would otherwise put the text cursor over the hand.
     if let Some(url) = hovered {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         if response.clicked() {
@@ -580,9 +580,9 @@ fn text_with_links(
     response
 }
 
-/// Adresse du lien sous le point `rel` (relatif au texte), s'il y en a un.
+/// Address of the link under point `rel` (relative to the text), if any.
 fn link_at<'a>(galley: &Galley, rel: Vec2, links: &'a [(Range<usize>, String)]) -> Option<&'a str> {
-    // Sur une ligne de texte, pas dans la marge ni après la fin d'une ligne courte.
+    // On a line of text, not in the margin nor after the end of a short line.
     if !galley.rows.iter().any(|r| r.rect().contains(rel.to_pos2())) {
         return None;
     }
@@ -604,16 +604,16 @@ mod tests {
 
     #[test]
     fn columns_share_the_room() {
-        // Tout tient : pas de plafond.
+        // Everything fits: no cap.
         assert_eq!(column_cap(&[50.0, 80.0], 200.0, 40.0), f32::INFINITY);
-        // La colonne étroite garde ses 50, les deux larges se partagent les 150 restants.
+        // The narrow column keeps its 50, the two wide ones share the remaining 150.
         assert_eq!(column_cap(&[50.0, 300.0, 400.0], 200.0, 40.0), 75.0);
-        // Jamais plus étroit que le minimum (le tableau défilera).
+        // Never narrower than the minimum (the table will scroll).
         assert_eq!(column_cap(&[300.0, 300.0, 300.0], 90.0, 40.0), 40.0);
     }
 
-    /// Blocs de code : colorés selon leur langage, dans les deux tailles ; un bloc sans
-    /// langage ou dans un langage inconnu reste d'une couleur.
+    /// Code blocks: highlighted according to their language, in both sizes; a block
+    /// without a language or in an unknown language stays one color.
     #[test]
     fn code_blocks_are_colored() {
         let note = "```python\ndef f():\n    return 42\n```\n\n\
@@ -623,7 +623,7 @@ mod tests {
         ctx.set_fonts(fonts::definitions());
         for compact in [false, true] {
             let mut colors = Vec::new();
-            // Deux images : la seconde passe par le cache.
+            // Two frames: the second goes through the cache.
             for _ in 0..2 {
                 let mut output = ctx.run_ui(Default::default(), |ui| {
                     if compact {
@@ -650,8 +650,8 @@ mod tests {
         }
     }
 
-    /// Survoler un lien affiche la main ; le texte normal, non. (Pas de clic : il
-    /// ouvrirait vraiment Firefox.)
+    /// Hovering a link shows the hand; normal text does not. (No click: it would
+    /// really open Firefox.)
     #[test]
     fn hovering_a_link_shows_the_hand() {
         let note = "Voir [le site de Jovian](https://example.com) ou [une note](note.md) ici.";
@@ -692,7 +692,7 @@ mod tests {
         };
         assert!(hand(at("site")), "pas de main sur le lien web");
         assert!(!hand(at("Voir")), "main sur du texte normal");
-        // Lien relatif : ne mène nulle part, donc pas cliquable.
+        // Relative link: leads nowhere, so not clickable.
         assert!(!hand(at("une note")), "main sur un lien relatif");
     }
 }

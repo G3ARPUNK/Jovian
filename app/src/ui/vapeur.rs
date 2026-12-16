@@ -1,9 +1,9 @@
-//! Vapeur jovienne : de larges bandes vertes floues, en diagonale comme sur l'icône,
-//! qui ondulent et dérivent lentement derrière toute l'interface.
+//! Jovian vapour: wide blurry green bands, diagonal like on the icon,
+//! that ripple and drift slowly behind the whole interface.
 //!
-//! Chaque bande est un maillage (`Mesh`) dont les couleurs de sommet passent du
-//! transparent au vert puis au transparent : le GPU interpole, ce qui donne un dégradé
-//! doux sans shader. Environ 1 500 sommets en tout, négligeable.
+//! Each band is a `Mesh` whose vertex colors go from transparent to green
+//! and back to transparent: the GPU interpolates, which gives a soft gradient
+//! without a shader. About 1,500 vertices in total, negligible.
 
 use std::time::Duration;
 
@@ -11,19 +11,19 @@ use eframe::egui::{Color32, Context, LayerId, Mesh, Pos2, Rect, Vec2};
 
 use super::theme::{CLOUD_DARK, CLOUD_LIGHT, CLOUD_MID, motion};
 
-/// Opacité maximale d'une bande (le test de contraste de `theme` s'en sert).
+/// Maximum opacity of a band (used by the contrast test in `theme`).
 pub const MAX_ALPHA: f32 = 0.16;
 
 struct Band {
     color: Color32,
     alpha: f32,
-    /// Position de départ en travers de la diagonale (fraction de la diagonale).
+    /// Starting position across the diagonal (fraction of the diagonal).
     offset: f32,
-    /// Demi-épaisseur, en fraction de la diagonale.
+    /// Half thickness, as a fraction of the diagonal.
     half_width: f32,
-    /// Vitesse de dérive (fraction de la diagonale par seconde).
+    /// Drift speed (fraction of the diagonal per second).
     speed: f32,
-    /// Ondulation : amplitude (fraction), longueur d'onde (fraction), phase.
+    /// Ripple: amplitude (fraction), wavelength (fraction), phase.
     wave: f32,
     wavelength: f32,
     phase: f32,
@@ -64,7 +64,7 @@ const fn band(
     }
 }
 
-/// Profil en travers d'une bande : (position de -1 à 1, opacité relative).
+/// Cross-section profile of a band: (position from -1 to 1, relative opacity).
 const PROFILE: [(f32, f32); 7] = [
     (-1.0, 0.0),
     (-0.6, 0.25),
@@ -74,10 +74,10 @@ const PROFILE: [(f32, f32); 7] = [
     (0.6, 0.25),
     (1.0, 0.0),
 ];
-/// Découpage dans la longueur (pour l'ondulation).
+/// Subdivisions along the length (for the ripple).
 const SEGMENTS: usize = 28;
 
-/// Dessine la vapeur sous toute l'interface. À appeler au début de chaque image.
+/// Draws the vapour under the whole interface. Call at the start of every frame.
 pub fn paint(ctx: &Context) {
     let rect = ctx.content_rect();
     let time = if motion::AMBIENT {
@@ -91,20 +91,20 @@ pub fn paint(ctx: &Context) {
     }
     ctx.layer_painter(LayerId::background()).add(mesh);
 
-    // Inutile d'animer une fenêtre en arrière-plan : la vapeur se fige.
+    // No point animating a window in the background: the vapour freezes.
     if motion::AMBIENT && ctx.input(|i| i.focused) {
         ctx.request_repaint_after(Duration::from_millis(1000 / motion::AMBIENT_FPS));
     }
 }
 
 fn add_band(mesh: &mut Mesh, rect: Rect, band: &Band, time: f32) {
-    // Diagonale du bas à gauche vers le haut à droite, comme sur l'icône.
+    // Diagonal from bottom left to top right, like on the icon.
     let along = Vec2::new(1.0, -0.62).normalized();
     let across = along.rot90();
     let diag = rect.size().length();
     let center = rect.center();
 
-    // Dérive continue en travers ; la bande réapparaît de l'autre côté une fois sortie.
+    // Continuous drift across; the band reappears on the other side once it has left.
     let span = 1.0 + 2.0 * band.half_width;
     let pos = (band.offset + band.speed * time).rem_euclid(span) - span / 2.0;
     let breathing = 1.0 + 0.15 * (time * 0.21 + band.phase).sin();
@@ -135,7 +135,7 @@ fn add_band(mesh: &mut Mesh, rect: Rect, band: &Band, time: f32) {
     }
 }
 
-/// Opacité de la vapeur à un instant donné : utile pour vérifier qu'elle reste discrète.
+/// Vapour opacity at a given moment: useful to check that it stays subtle.
 #[cfg(test)]
 fn max_alpha_used() -> f32 {
     BANDS.iter().map(|b| b.alpha).fold(0.0, f32::max)
@@ -149,7 +149,7 @@ mod tests {
     #[test]
     fn bands_stay_subtle() {
         assert!(max_alpha_used() <= MAX_ALPHA);
-        // Les couleurs de la vapeur viennent bien du thème.
+        // The vapour colors do come from the theme.
         assert!(
             BANDS.iter().all(
                 |b| [theme::CLOUD_LIGHT, theme::CLOUD_MID, theme::CLOUD_DARK].contains(&b.color)

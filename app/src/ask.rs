@@ -1,13 +1,13 @@
-//! Ask Jovian : poser des questions à Claude sur la note en cours.
+//! Ask Jovian: asking Claude questions about the current note.
 //!
-//! On passe par le Claude Code installé sur la machine (`claude -p`), sans clé d'API :
-//! il utilise le compte déjà connecté. Chaque question lance un processus `claude` qui
-//! reçoit sur son entrée la note et l'historique de la conversation, et renvoie sa
-//! réponse en flux JSON (`stream-json`), lu morceau par morceau dans un thread.
+//! It goes through the Claude Code installed on the machine (`claude -p`), with no API key:
+//! it uses the account already signed in. Each question starts a `claude` process that
+//! receives the note and the conversation history on its input, and sends back its
+//! reply as a JSON stream (`stream-json`), read piece by piece in a thread.
 //!
-//! Claude n'a **aucun outil** (`--tools ""`) : il ne peut ni toucher aux fichiers ni lancer
-//! de commande. Pour modifier la note, il écrit des blocs `<modif>` dans sa réponse, que
-//! l'app applique au texte de l'éditeur (`crate::note_edit`).
+//! Claude has **no tools** (`--tools ""`): it can neither touch files nor run
+//! commands. To edit the note, it writes `<modif>` blocks in its reply, which
+//! the app applies to the editor's text (`crate::note_edit`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -16,12 +16,12 @@ use std::sync::{Arc, Mutex};
 
 use eframe::egui;
 
-/// Modèle utilisé. `None` : celui choisi par défaut dans Claude Code (`/model`).
-/// Ex. `Some("haiku")` pour des réponses plus rapides.
-const MODEL: Option<&str> = Some("sonnet"); // ou "sonnet", "opus"
+/// Model used. `None`: the default one chosen in Claude Code (`/model`).
+/// E.g. `Some("haiku")` for faster replies.
+const MODEL: Option<&str> = Some("sonnet"); // or "haiku", "opus"
 
-/// Personnalité et consignes de Jovian, dont le format des modifications de la note
-/// (voir `crate::note_edit`).
+/// Jovian's personality and instructions, including the format for note edits
+/// (see `crate::note_edit`).
 const SYSTEM_PROMPT: &str = "(contexte rp)Tu es Jovian, un extraterrestre vert qui vit sur une planète verte apellée du même nom. (utilité) tu est un assistant dans mon app de notes privée. Tu aides \
 la personne à réfléchir à la note qu'elle est en train d'écrire : réponds aux questions, \
 explique, résume, propose des idées ou des corrections. Réponds en français (sauf si on te \
@@ -52,20 +52,20 @@ une phrase courte pour dire ce que tu as fait, sans recopier le texte modifié.
 - N'utilise jamais ces balises pour autre chose, et ne modifie pas la note si on te pose \
 seulement une question.";
 
-/// Réponse en cours ou terminée.
+/// Reply in progress or finished.
 #[derive(Clone, Default)]
 pub struct Reply {
     pub text: String,
     pub done: bool,
     pub error: Option<String>,
-    /// Arrêtée par l'utilisateur.
+    /// Stopped by the user.
     pub stopped: bool,
 }
 
 pub struct Exchange {
     pub question: String,
     pub reply: Arc<Mutex<Reply>>,
-    /// Modifications de la note contenues dans la réponse (voir `crate::note_edit`).
+    /// Note edits contained in the reply (see `crate::note_edit`).
     pub edit: EditState,
 }
 
@@ -79,28 +79,28 @@ impl Exchange {
     }
 }
 
-/// Ce que la réponse a changé dans la note, pour l'afficher et pouvoir l'annuler.
+/// What the reply changed in the note, to show it and allow undoing it.
 #[derive(Default)]
 pub struct EditState {
-    /// La réponse est terminée et ses modifications ont été appliquées (ou ignorées).
+    /// The reply is finished and its edits have been applied (or ignored).
     pub processed: bool,
-    /// Un résultat par bloc de modification (passage introuvable…).
+    /// One result per edit block (passage not found…).
     pub results: Vec<Result<(), String>>,
-    /// Note avant et juste après les modifications (`None` si rien n'a changé).
+    /// Note before and right after the edits (`None` if nothing changed).
     pub before: Option<String>,
     pub after: Option<String>,
-    /// Modifications annulées par l'utilisateur.
+    /// Edits undone by the user.
     pub undone: bool,
 }
 
 impl EditState {
-    /// On peut annuler tant que la note n'a pas changé depuis (sinon on effacerait ce qui
-    /// a été écrit après).
+    /// Undo is possible as long as the note has not changed since (otherwise it would erase
+    /// what was written afterwards).
     pub fn can_undo(&self, note: &str) -> bool {
         !self.undone && self.before.is_some() && self.after.as_deref() == Some(note)
     }
 
-    /// Remet la note comme avant les modifications.
+    /// Restores the note to how it was before the edits.
     pub fn undo(&mut self, note: &mut String) {
         if self.can_undo(note)
             && let Some(before) = &self.before
@@ -111,7 +111,7 @@ impl EditState {
     }
 }
 
-/// Conversation avec Jovian, et le processus `claude` en cours s'il y en a un.
+/// Conversation with Jovian, and the running `claude` process if there is one.
 #[derive(Default)]
 pub struct Ask {
     pub exchanges: Vec<Exchange>,
@@ -119,14 +119,14 @@ pub struct Ask {
 }
 
 impl Ask {
-    /// Une réponse est en train d'arriver.
+    /// A reply is arriving.
     pub fn busy(&self) -> bool {
         self.exchanges
             .last()
             .is_some_and(|e| !e.reply.lock().is_ok_and(|r| r.done))
     }
 
-    /// Pose `question` sur la note `note` (titre `title`).
+    /// Asks `question` about the note `note` (heading `title`).
     pub fn send(&mut self, question: String, note: &str, title: Option<&str>, ctx: &egui::Context) {
         let history: Vec<(String, String)> = self
             .exchanges
@@ -158,7 +158,7 @@ impl Ask {
         });
     }
 
-    /// Interrompt la réponse en cours.
+    /// Interrupts the reply in progress.
     pub fn stop(&mut self) {
         if let Some(last) = self.exchanges.last()
             && let Ok(mut r) = last.reply.lock()
@@ -174,7 +174,7 @@ impl Ask {
         }
     }
 
-    /// Efface la conversation.
+    /// Clears the conversation.
     pub fn clear(&mut self) {
         self.stop();
         self.exchanges.clear();
@@ -187,7 +187,7 @@ impl Drop for Ask {
     }
 }
 
-/// Lance `claude`, lui envoie `prompt` et remplit `reply` au fur et à mesure.
+/// Starts `claude`, sends it `prompt` and fills `reply` as it goes.
 fn run(
     prompt: &str,
     reply: &Mutex<Reply>,
@@ -215,7 +215,7 @@ fn run(
     if let Some(model) = MODEL {
         cmd.args(["--model", model]);
     }
-    // Lancé depuis le dossier des notes (et pas depuis un projet de code).
+    // Started from the notes folder (and not from a code project).
     let dir = crate::notes::notes_dir();
     if dir.is_dir() {
         cmd.current_dir(dir);
@@ -230,15 +230,15 @@ fn run(
     let mut stdin = child.stdin.take().ok_or("pas d'entrée")?;
     let stdout = child.stdout.take().ok_or("pas de sortie")?;
     let mut stderr = child.stderr.take().ok_or("pas de sortie d'erreur")?;
-    // Arrêt demandé avant même le lancement.
+    // Stop requested even before starting.
     if reply.lock().is_ok_and(|r| r.stopped) {
         let _ = child.kill();
     }
-    // Garder le processus accessible pour « Arrêter ».
+    // Keep the process reachable for "Stop".
     if let Ok(mut s) = slot.lock() {
         *s = Some(child);
     }
-    // L'entrée est écrite dans un thread : une très longue note pourrait sinon bloquer.
+    // The input is written in a thread: a very long note could otherwise block.
     let prompt = prompt.to_owned();
     std::thread::spawn(move || {
         let _ = stdin.write_all(prompt.as_bytes());
@@ -299,8 +299,8 @@ fn last_lines(text: &str, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
 
-/// Cherche l'exécutable `claude`. Une app lancée depuis le Finder n'a pas le `PATH` du
-/// terminal : on regarde donc aussi les dossiers d'installation habituels.
+/// Looks for the `claude` executable. An app launched from the Finder does not have the
+/// terminal's `PATH`: so the usual install folders are checked too.
 fn find_claude() -> Option<PathBuf> {
     let name = if cfg!(windows) {
         "claude.exe"
@@ -320,7 +320,7 @@ fn find_claude() -> Option<PathBuf> {
     dirs.into_iter().map(|d| d.join(name)).find(|p| p.is_file())
 }
 
-/// Texte envoyé à Claude : la note, les échanges précédents, puis la question.
+/// Text sent to Claude: the note, the previous exchanges, then the question.
 pub fn build_prompt(
     note: &str,
     title: Option<&str>,
@@ -354,13 +354,13 @@ pub fn build_prompt(
 
 #[derive(Debug, PartialEq)]
 enum Chunk {
-    /// Morceau de réponse.
+    /// Piece of the reply.
     Text(String),
-    /// Fin : réponse complète, ou message d'erreur.
+    /// End: complete reply, or error message.
     Result { text: String, is_error: bool },
 }
 
-/// Lit une ligne du flux `stream-json` de Claude Code.
+/// Reads one line of Claude Code's `stream-json` stream.
 fn parse_line(line: &str) -> Option<Chunk> {
     let v: serde_json::Value = serde_json::from_str(line).ok()?;
     match v.get("type")?.as_str()? {
@@ -408,7 +408,7 @@ mod tests {
         assert_eq!(parse_line("pas du json"), None);
     }
 
-    /// Vrai appel à Claude Code (lent, utilise le compte connecté) : lancé seulement avec
+    /// Real call to Claude Code (slow, uses the signed-in account): only run with
     /// `cargo test -- --ignored`.
     #[test]
     #[ignore]
@@ -432,8 +432,8 @@ mod tests {
         assert!(reply.text.to_lowercase().contains("planète verte"));
     }
 
-    /// Vrai appel : Jovian doit répondre avec un bloc de modification qui s'applique à la
-    /// note. Lancé seulement avec `cargo test -- --ignored`.
+    /// Real call: Jovian must reply with an edit block that applies to the
+    /// note. Only run with `cargo test -- --ignored`.
     #[test]
     #[ignore]
     fn real_claude_edits_note() {

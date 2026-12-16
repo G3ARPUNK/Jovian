@@ -1,8 +1,8 @@
 #!/bin/sh
-# Génère les icônes de l'app à partir de icon.png (à lancer sur macOS : utilise sips et iconutil).
-#   app/assets/icon.png   512 px, intégrée au binaire (icône de fenêtre / Dock, toutes plateformes)
-#   app/assets/jovian.icns  icône du bundle macOS (Jovian.app)
-#   app/assets/jovian.ico   icône de l'exécutable Windows
+# Generates the app icons from icon.png (run on macOS: uses sips and iconutil).
+#   app/assets/icon.png   512 px, embedded in the binary (window / Dock icon, all platforms)
+#   app/assets/jovian.icns  macOS bundle icon (Jovian.app)
+#   app/assets/jovian.ico   Windows executable icon
 set -e
 cd "$(dirname "$0")/.."
 SRC=icon.png

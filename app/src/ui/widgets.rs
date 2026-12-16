@@ -1,5 +1,5 @@
-//! Composants du thème : boutons, cartes de note, indicateur d'enregistrement, lignes
-//! dégradées. Ils ne lisent leurs couleurs et durées que dans `theme`.
+//! Theme components: buttons, note cards, save indicator, gradient lines.
+//! They read their colors and durations only from `theme`.
 
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, CursorIcon, FontId, Id, Mesh, Painter, Pos2, Rect, Role,
@@ -14,14 +14,14 @@ fn now(ui: &egui::Ui) -> f64 {
     ui.input(|i| i.time)
 }
 
-/// Onde de vapeur qui s'élargit et s'efface depuis le point cliqué.
-/// À appeler à chaque image pour le widget, avec sa réponse.
+/// Vapour ripple that widens and fades from the clicked point.
+/// Call every frame for the widget, with its response.
 fn ripple(ui: &egui::Ui, response: &egui::Response, clip: Rect, rounding: u8) {
     let id = response.id.with("ripple");
     if response.clicked() {
         let origin = response.interact_pointer_pos().unwrap_or(clip.center());
-        // Lire l'heure AVANT `data_mut` : le verrou du contexte egui n'est pas réentrant,
-        // appeler `ui.input` dans la fermeture bloquerait l'app pour toujours.
+        // Read the time BEFORE `data_mut`: the egui context lock is not reentrant,
+        // calling `ui.input` inside the closure would freeze the app forever.
         let start = now(ui);
         ui.data_mut(|d| d.insert_temp(id, (start, origin)));
     }
@@ -38,7 +38,7 @@ fn ripple(ui: &egui::Ui, response: &egui::Response, clip: Rect, rounding: u8) {
     let color = theme::ACCENT_BRIGHT.gamma_multiply(0.35 * (1.0 - t));
     let painter = ui.painter().with_clip_rect(clip.intersect(ui.clip_rect()));
     painter.circle_filled(origin, radius, color);
-    // Garde les coins arrondis propres : on redessine le bord par-dessus.
+    // Keeps the rounded corners clean: the border is redrawn on top.
     painter.rect_stroke(
         clip,
         CornerRadius::same(rounding),
@@ -48,9 +48,9 @@ fn ripple(ui: &egui::Ui, response: &egui::Response, clip: Rect, rounding: u8) {
     ui.ctx().request_repaint();
 }
 
-/// Bouton carré de la barre du haut. `label` est une icône Phosphor, ou un texte court
-/// (« MD »). Survol : fond teinté et lueur verte ; clic : enfoncement et onde ;
-/// actif : pastille lime et icône pleine.
+/// Square top-bar button. `label` is a Phosphor icon, or a short text
+/// ("MD"). Hover: tinted background and green glow; click: press and ripple;
+/// active: lime pill and filled icon.
 pub fn icon_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(36.0, 28.0), Sense::click());
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, label));
@@ -72,7 +72,7 @@ pub fn icon_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Resp
         response.is_pointer_button_down_on(),
         motion::FAST / 2.0,
     );
-    // Enfoncement au clic ; la pastille active « gonfle » légèrement en apparaissant.
+    // Pressed on click; the active pill "inflates" slightly as it appears.
     let rect = rect.shrink(1.5 * pressed);
     let r = CornerRadius::same(radius::SM + 2);
     let painter = ui.painter();
@@ -105,7 +105,7 @@ pub fn icon_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Resp
     } else {
         FontId::proportional(17.0)
     };
-    // L'icône se soulève d'un pixel au survol.
+    // The icon lifts by one pixel on hover.
     let pos = rect.center() - Vec2::new(0.0, hover - pressed);
     painter.text(pos, Align2::CENTER_CENTER, label, font, color);
 
@@ -113,8 +113,8 @@ pub fn icon_button(ui: &mut egui::Ui, label: &str, selected: bool) -> egui::Resp
     response
 }
 
-/// Carte d'une note dans le panneau. Survol : s'éclaircit, monte et brille ;
-/// note ouverte : fond vert et liseré lime à gauche.
+/// A note's card in the panel. Hover: brightens, rises and glows;
+/// open note: green background and lime stripe on the left.
 pub fn note_card(ui: &mut egui::Ui, title: &str, is_current: bool, height: f32) -> egui::Response {
     let size = Vec2::new(ui.available_width(), height);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -147,7 +147,7 @@ pub fn note_card(ui: &mut egui::Ui, title: &str, is_current: bool, height: f32) 
     let border = theme::BORDER.lerp_to_gamma(theme::ACCENT_DEEP, hover.max(current));
     painter.rect_stroke(rect, r, Stroke::new(1.0, border), StrokeKind::Inside);
     if current > 0.0 {
-        // Liseré lime qui pousse depuis le centre.
+        // Lime stripe that grows from the center.
         let h = (rect.height() - 20.0) * current;
         let bar = Rect::from_center_size(
             Pos2::new(rect.left() + 7.0, rect.center().y),
@@ -164,7 +164,7 @@ pub fn note_card(ui: &mut egui::Ui, title: &str, is_current: bool, height: f32) 
         );
     }
 
-    // Titre centré, tronqué avec « … » s'il est trop long.
+    // Centered title, truncated with "…" if too long.
     let text = WidgetText::from(
         egui::RichText::new(title)
             .font(FontId::new(16.5, fonts::bold()))
@@ -185,7 +185,7 @@ pub fn note_card(ui: &mut egui::Ui, title: &str, is_current: bool, height: f32) 
     response
 }
 
-/// Champ de renommage, à la place de la carte d'une note : même taille, liseré vert.
+/// Rename field, in place of a note's card: same size, green border.
 pub fn rename_field(ui: &mut egui::Ui, text: &mut String, height: f32) -> egui::Response {
     let r = CornerRadius::same(radius::LG);
     egui::Frame::new()
@@ -209,9 +209,9 @@ pub fn rename_field(ui: &mut egui::Ui, text: &mut String, height: f32) -> egui::
         .inner
 }
 
-/// Croix de suppression d'une note : au survol, une pastille rouge apparaît sous une
-/// croix plus épaisse.
-/// `failed` : la dernière suppression a échoué, un avertissement remplace la croix.
+/// A note's delete cross: on hover, a red pill appears under a
+/// thicker cross.
+/// `failed`: the last deletion failed, a warning replaces the cross.
 pub fn delete_button(ui: &mut egui::Ui, failed: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Supprimer la note"));
@@ -240,8 +240,8 @@ pub fn delete_button(ui: &mut egui::Ui, failed: bool) -> egui::Response {
     response
 }
 
-/// Indicateur d'enregistrement de la barre du haut : un point lime qui pulse tant que
-/// la note a des changements, puis une coche qui apparaît et s'efface après ⌘S.
+/// Top-bar save indicator: a lime dot that pulses while the note
+/// has changes, then a check mark that appears and fades after ⌘S.
 pub fn save_indicator(ui: &mut egui::Ui, dirty: bool) {
     let (rect, _) = ui.allocate_exact_size(Vec2::new(18.0, 28.0), Sense::hover());
     let id = Id::unique("save-indicator");
@@ -261,8 +261,8 @@ pub fn save_indicator(ui: &mut egui::Ui, dirty: bool) {
             theme::ACCENT.gamma_multiply(0.18 * pulse),
         );
         painter.circle_filled(rect.center(), 4.0, theme::ACCENT);
-        // Pulsation lente : 30 images par seconde suffisent (la note reste souvent non
-        // enregistrée longtemps, inutile de redessiner à pleine vitesse).
+        // Slow pulse: 30 frames per second are enough (a note often stays unsaved
+        // for a long time, no need to redraw at full speed).
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(1000 / motion::AMBIENT_FPS));
         return;
@@ -286,13 +286,13 @@ pub fn save_indicator(ui: &mut egui::Ui, dirty: bool) {
     ui.ctx().request_repaint();
 }
 
-/// Ligne horizontale dégradée (`stops` : opacités réparties de gauche à droite).
+/// Horizontal gradient line (`stops`: opacities spread from left to right).
 pub fn fade_line(painter: &Painter, rect: Rect, color: Color32, stops: &[f32]) {
     fade_rect(painter, rect, color, stops, false);
 }
 
-/// Rectangle dégradé : `stops` sont les opacités réparties de gauche à droite, ou de
-/// haut en bas si `vertical`.
+/// Gradient rectangle: `stops` are the opacities spread from left to right, or
+/// from top to bottom if `vertical`.
 pub fn fade_rect(painter: &Painter, rect: Rect, color: Color32, stops: &[f32], vertical: bool) {
     if stops.len() < 2 {
         return;
@@ -320,8 +320,8 @@ pub fn fade_rect(painter: &Painter, rect: Rect, color: Color32, stops: &[f32], v
     painter.add(mesh);
 }
 
-/// Progression (0 → 1, adoucie) d'une apparition qui a commencé à `since`,
-/// après `delay` secondes. Redemande une image tant qu'elle n'est pas finie.
+/// Progress (0 → 1, eased) of an entrance that started at `since`,
+/// after `delay` seconds. Requests another frame until it is finished.
 pub fn appear(ui: &egui::Ui, since: f64, delay: f32, duration: f32) -> f32 {
     let t = ((now(ui) - since) as f32 - delay) / duration;
     if t < 1.0 {
@@ -339,15 +339,15 @@ mod tests {
 
     use super::*;
 
-    /// Simule un vrai clic sur un bouton de la barre et sur une carte de note.
-    /// Régression : un verrou egui pris deux fois dans `ripple` figeait l'app au clic.
+    /// Simulates a real click on a top-bar button and on a note card.
+    /// Regression: an egui lock taken twice in `ripple` froze the app on click.
     #[test]
     fn click_does_not_freeze() {
         let (done, wait) = mpsc::channel();
         std::thread::spawn(move || {
             let ctx = Context::default();
             ctx.set_fonts(super::super::fonts::definitions());
-            // Une image : retourne la place des deux widgets et s'ils ont été cliqués.
+            // One frame: returns where the two widgets are and whether they were clicked.
             let pass = |events: Vec<Event>| {
                 let input = RawInput {
                     events,
@@ -379,7 +379,7 @@ mod tests {
                     vec![Event::PointerMoved(target)],
                     vec![press(true)],
                     vec![press(false)],
-                    // Quelques images de plus : l'onde est en cours d'animation.
+                    // A few more frames: the ripple is animating.
                     vec![],
                     vec![],
                 ];

@@ -1,8 +1,8 @@
-//! Coloration des blocs de code (aperçu Markdown et réponses de Jovian).
+//! Code block highlighting (Markdown preview and Jovian's replies).
 //!
-//! Moteur `syntect` (celui de Sublime Text), avec les ~200 syntaxes de `bat` fournies
-//! par `two-face` (Rust, Swift, Dockerfile, TypeScript, Python…). Elles sont intégrées
-//! au binaire : rien n'est téléchargé. Les couleurs viennent de `theme::syntax`.
+//! `syntect` engine (the one from Sublime Text), with the ~200 syntaxes from `bat`
+//! provided by `two-face` (Rust, Swift, Dockerfile, TypeScript, Python…). They are built
+//! into the binary: nothing is downloaded. Colors come from `theme::syntax`.
 
 use std::sync::OnceLock;
 
@@ -20,7 +20,7 @@ use syntect::util::LinesWithEndings;
 
 use super::theme::{self, syntax as colors};
 
-/// Syntaxes et thème, chargés une seule fois, au premier bloc de code.
+/// Syntaxes and theme, loaded only once, on the first code block.
 fn syntaxes() -> &'static (SyntaxSet, Theme) {
     static DATA: OnceLock<(SyntaxSet, Theme)> = OnceLock::new();
     DATA.get_or_init(|| (two_face::syntax::extra_newlines(), jovian_theme()))
@@ -35,8 +35,8 @@ fn color(c: Color32) -> Color {
     }
 }
 
-/// Thème syntect construit à partir de `theme::syntax` : quelle couleur pour quelle
-/// catégorie (« scope ») de texte. Les sélecteurs les plus précis l'emportent.
+/// syntect theme built from `theme::syntax`: which color for which text
+/// category ("scope"). The most specific selectors win.
 fn jovian_theme() -> Theme {
     let rules: [(&str, Color32); 7] = [
         ("comment, punctuation.definition.comment", colors::COMMENT),
@@ -82,8 +82,8 @@ fn jovian_theme() -> Theme {
     }
 }
 
-/// Langage d'un bloc ` ```lang ` : extension (`rs`, `py`, `ts`…) ou nom (`rust`,
-/// `swift`, `Dockerfile`…), sans tenir compte de la casse.
+/// Language of a ` ```lang ` block: extension (`rs`, `py`, `ts`…) or name (`rust`,
+/// `swift`, `Dockerfile`…), case-insensitive.
 fn find<'a>(set: &'a SyntaxSet, lang: &str) -> Option<&'a SyntaxReference> {
     let lang = lang.trim();
     if lang.is_empty() {
@@ -100,8 +100,8 @@ fn find<'a>(set: &'a SyntaxSet, lang: &str) -> Option<&'a SyntaxReference> {
         })
 }
 
-/// Colore `code` écrit en `lang`. `None` si le langage est inconnu : le bloc garde
-/// alors une seule couleur.
+/// Highlights `code` written in `lang`. `None` if the language is unknown: the block
+/// then keeps a single color.
 fn compute(code: &str, lang: &str, font: &FontId) -> Option<LayoutJob> {
     let (set, theme) = syntaxes();
     let syntax = find(set, lang)?;
@@ -109,7 +109,7 @@ fn compute(code: &str, lang: &str, font: &FontId) -> Option<LayoutJob> {
     let mut job = LayoutJob::default();
     for line in LinesWithEndings::from(code) {
         let Ok(ranges) = lines.highlight_line(line, set) else {
-            // Erreur de la grammaire : le reste en couleur normale, sans rien perdre.
+            // Grammar error: the rest in the normal color, without losing anything.
             job.append(
                 line,
                 0.0,
@@ -138,8 +138,8 @@ impl ComputerMut<(&str, &str, &FontId), Option<LayoutJob>> for Highlighter {
     }
 }
 
-/// Comme `compute`, mais gardé en cache : egui redessine jusqu'à 30 fois par seconde,
-/// recolorer à chaque image serait coûteux. Un bloc qui n'est plus affiché est oublié.
+/// Like `compute`, but cached: egui redraws up to 30 times per second, and
+/// re-highlighting on every frame would be costly. A block no longer shown is forgotten.
 pub fn highlight(ctx: &egui::Context, code: &str, lang: &str, font: &FontId) -> Option<LayoutJob> {
     ctx.memory_mut(|m| {
         m.caches
@@ -175,7 +175,7 @@ mod tests {
         ] {
             assert!(used.contains(&c), "couleur {c:?} absente : {used:?}");
         }
-        // `fn` est un mot-clé.
+        // `fn` is a keyword.
         let fn_section = job
             .sections
             .iter()

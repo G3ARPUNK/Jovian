@@ -1,12 +1,12 @@
-//! Barre de menus native macOS : Jovian → À propos, Masquer, Quitter.
+//! Native macOS menu bar: Jovian → About, Hide, Quit.
 //!
-//! Pas de menu Édition natif : il intercepterait ⌘C / ⌘V avant egui et casserait
-//! le copier-coller de l'éditeur.
+//! No native Edit menu: it would intercept ⌘C / ⌘V before egui and break
+//! copy and paste in the editor.
 
 use muda::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
 
-/// Installe la barre de menus. À appeler sur le thread principal, une fois l'app lancée.
-/// Le menu retourné doit rester en vie tant que l'app tourne.
+/// Installs the menu bar. Call on the main thread, once the app is running.
+/// The returned menu must stay alive as long as the app runs.
 pub fn install() -> Option<Menu> {
     let about = PredefinedMenuItem::about(
         Some("À propos de Jovian"),

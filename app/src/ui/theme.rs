@@ -1,9 +1,9 @@
-//! Thème « Brume jovienne » : une planète gazeuse verte, comme l'icône de l'app.
-//! Fonds vert-noir, bandes de vapeur vert lime qui dérivent derrière l'interface
-//! (`vapeur.rs`), accent lime, formes arrondies et lueurs vertes au survol.
+//! "Jovian Haze" theme: a green gas planet, like the app icon.
+//! Green-black backgrounds, lime vapour bands drifting behind the interface
+//! (`vapeur.rs`), lime accent, rounded shapes and green glows on hover.
 //!
-//! **Toutes** les valeurs visuelles (couleurs, rayons, ombres, durées) sont ici :
-//! les autres fichiers ne doivent pas coder de couleur en dur.
+//! **All** visual values (colors, radii, shadows, durations) live here:
+//! other files must not hard-code any color.
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Margin, Shadow, Stroke, TextStyle, Vec2,
@@ -13,77 +13,77 @@ use eframe::egui::{
 use super::fonts;
 
 // ---------------------------------------------------------------------------
-// Couleurs (tirées de l'icône : bandes lime #78AC00, olive #5A8A00, ombre #2C4A00)
+// Colors (taken from the icon: lime bands #78AC00, olive #5A8A00, shadow #2C4A00)
 
-/// Fond de la fenêtre, derrière la vapeur.
+/// Window background, behind the vapour.
 pub const VOID: Color32 = Color32::from_rgb(0x08, 0x0d, 0x05);
-/// Barre du haut : un peu transparente, pour laisser deviner la vapeur.
+/// Top bar: slightly transparent, so the vapour shows through.
 pub const BAR: Color32 = Color32::from_rgba_unmultiplied_const(0x0e, 0x16, 0x09, 0xd8);
-/// Panneau des notes (verre teinté, la vapeur passe derrière).
+/// Notes panel (tinted glass, the vapour passes behind).
 pub const PANEL: Color32 = Color32::from_rgba_unmultiplied_const(0x10, 0x19, 0x0a, 0xe0);
-/// Cartes (notes, menus, blocs de code).
+/// Cards (notes, menus, code blocks).
 pub const CARD: Color32 = Color32::from_rgb(0x17, 0x24, 0x10);
 pub const CARD_HOVER: Color32 = Color32::from_rgb(0x21, 0x34, 0x16);
-/// Note actuellement ouverte.
+/// Currently open note.
 pub const CARD_CURRENT: Color32 = Color32::from_rgb(0x2b, 0x45, 0x13);
 pub const BORDER: Color32 = Color32::from_rgb(0x26, 0x3a, 0x18);
 
 pub const TEXT: Color32 = Color32::from_rgb(0xe6, 0xf0, 0xd6);
-/// Texte secondaire (citations, libellés discrets).
+/// Secondary text (quotes, discreet labels).
 pub const TEXT_DIM: Color32 = Color32::from_rgb(0x9d, 0xb3, 0x8a);
-/// Texte d'indication (« # Nouvelle note »), icônes au repos.
+/// Hint text ("# Nouvelle note"), icons at rest.
 pub const TEXT_FAINT: Color32 = Color32::from_rgb(0x74, 0x8a, 0x64);
 
-/// Accent lime (bouton actif, puces, curseur).
+/// Lime accent (active button, bullets, cursor).
 pub const ACCENT: Color32 = Color32::from_rgb(0x8c, 0xc2, 0x1a);
-/// Accent clair (grands titres, survols forts).
+/// Light accent (large headings, strong hovers).
 pub const ACCENT_BRIGHT: Color32 = Color32::from_rgb(0xb4, 0xe4, 0x4a);
-/// Accent sombre (barres de citation, séparateurs).
+/// Dark accent (quote bars, separators).
 pub const ACCENT_DEEP: Color32 = Color32::from_rgb(0x4e, 0x7a, 0x0a);
-/// Texte et icônes posés sur l'accent.
+/// Text and icons placed on the accent.
 pub const ON_ACCENT: Color32 = Color32::from_rgb(0x0b, 0x12, 0x05);
 
-/// Couleurs des bandes de vapeur.
+/// Vapour band colors.
 pub const CLOUD_LIGHT: Color32 = Color32::from_rgb(0x78, 0xac, 0x00);
 pub const CLOUD_MID: Color32 = Color32::from_rgb(0x5a, 0x8a, 0x00);
 pub const CLOUD_DARK: Color32 = Color32::from_rgb(0x2c, 0x4a, 0x00);
 
-/// Liens : vert jade, pour les distinguer de l'accent.
+/// Links: jade green, to set them apart from the accent.
 pub const LINK: Color32 = Color32::from_rgb(0x7f, 0xd8, 0xb4);
 pub const CODE_BG: Color32 = Color32::from_rgb(0x0f, 0x17, 0x0a);
 pub const CODE_TEXT: Color32 = Color32::from_rgb(0xc5, 0xe3, 0x9a);
 pub const DANGER: Color32 = Color32::from_rgb(0xf0, 0x7a, 0x62);
 pub const DANGER_BG: Color32 = Color32::from_rgb(0x2c, 0x14, 0x0e);
-/// Lignes ajoutées par Jovian (texte `ACCENT_BRIGHT`) ; les lignes retirées sont en
-/// `DANGER` sur `DANGER_BG`.
+/// Lines added by Jovian (`ACCENT_BRIGHT` text); removed lines are
+/// `DANGER` on `DANGER_BG`.
 pub const ADDED_BG: Color32 = Color32::from_rgb(0x1a, 0x2e, 0x0a);
-/// Voile posé sur la fenêtre pendant qu'on y glisse un fichier.
+/// Veil laid over the window while a file is dragged onto it.
 pub const DROP_VEIL: Color32 = Color32::from_rgba_unmultiplied_const(0x08, 0x0d, 0x05, 0xc8);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x8c, 0xc2, 0x1a, 0x5a);
 
-/// Coloration des blocs de code (`ui/syntax.rs`), sur `CODE_BG`. Le texte sans
-/// catégorie reste en `CODE_TEXT`.
+/// Code block highlighting (`ui/syntax.rs`), on `CODE_BG`. Text without
+/// a category stays `CODE_TEXT`.
 pub mod syntax {
     use super::Color32;
 
     /// `fn`, `if`, `return`, `import`…
     pub const KEYWORD: Color32 = super::ACCENT_BRIGHT;
-    /// Chaînes de caractères : jade, comme les liens.
+    /// Strings: jade, like links.
     pub const STRING: Color32 = super::LINK;
-    /// Commentaires : discrets.
+    /// Comments: discreet.
     pub const COMMENT: Color32 = super::TEXT_FAINT;
-    /// Nombres et constantes (`true`, `None`…) : ambre doux.
+    /// Numbers and constants (`true`, `None`…): soft amber.
     pub const NUMBER: Color32 = Color32::from_rgb(0xe3, 0xc0, 0x6e);
-    /// Noms de fonctions : lime pâle.
+    /// Function names: pale lime.
     pub const FUNCTION: Color32 = Color32::from_rgb(0xd4, 0xf0, 0x9c);
-    /// Types, classes, attributs et balises : vert-bleu.
+    /// Types, classes, attributes and tags: blue-green.
     pub const TYPE: Color32 = Color32::from_rgb(0x7c, 0xc8, 0xd8);
-    /// Opérateurs et ponctuation.
+    /// Operators and punctuation.
     pub const PUNCTUATION: Color32 = super::TEXT_DIM;
 }
 
 // ---------------------------------------------------------------------------
-// Formes
+// Shapes
 
 pub mod radius {
     pub const SM: u8 = 8;
@@ -92,7 +92,7 @@ pub mod radius {
     pub const XL: u8 = 22;
 }
 
-/// Ombre portée des panneaux et menus.
+/// Drop shadow of panels and menus.
 pub const SHADOW_FLOAT: Shadow = Shadow {
     offset: [0, 10],
     blur: 28,
@@ -100,7 +100,7 @@ pub const SHADOW_FLOAT: Shadow = Shadow {
     color: Color32::from_black_alpha(150),
 };
 
-/// Lueur verte (survol, élément actif). `strength` de 0 à 1.
+/// Green glow (hover, active element). `strength` from 0 to 1.
 pub fn glow(strength: f32) -> Shadow {
     Shadow {
         offset: [0, 0],
@@ -111,21 +111,21 @@ pub fn glow(strength: f32) -> Shadow {
 }
 
 // ---------------------------------------------------------------------------
-// Mouvement
+// Motion
 
 pub mod motion {
-    /// Vapeur animée en fond. Mettre à `false` si l'app consomme trop ou rame.
+    /// Animated vapour in the background. Set to `false` if the app uses too much or lags.
     pub const AMBIENT: bool = true;
-    /// Images par seconde de la vapeur (lente : pas besoin de plus).
+    /// Vapour frames per second (slow: no need for more).
     pub const AMBIENT_FPS: u64 = 30;
-    /// Durées, en secondes.
+    /// Durations, in seconds.
     pub const FAST: f32 = 0.12;
     pub const NORMAL: f32 = 0.22;
     pub const SLOW: f32 = 0.4;
-    /// Décalage entre l'apparition de deux cartes de note.
+    /// Delay between the entrance of two note cards.
     pub const STAGGER: f32 = 0.04;
-    /// Sélection à la souris près du haut ou du bas de l'éditeur : la page défile.
-    /// Zone sensible (px depuis le bord) et vitesse maximale (px par seconde).
+    /// Mouse selection near the top or bottom of the editor: the page scrolls.
+    /// Sensitive zone (px from the edge) and maximum speed (px per second).
     pub const EDGE_SCROLL_ZONE: f32 = 40.0;
     pub const EDGE_SCROLL_SPEED: f32 = 1400.0;
 
@@ -133,7 +133,7 @@ pub mod motion {
 }
 
 // ---------------------------------------------------------------------------
-// Typographie
+// Typography
 
 pub const BODY_SIZE: f32 = 18.0;
 pub const CODE_SIZE: f32 = 15.5;
@@ -150,7 +150,7 @@ pub fn heading_font(level: u8) -> FontId {
 
 // ---------------------------------------------------------------------------
 
-/// Applique le thème à tous les widgets egui (boutons, menus, champs, sélection…).
+/// Applies the theme to every egui widget (buttons, menus, fields, selection…).
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts::definitions());
     ctx.set_theme(egui::Theme::Dark);
@@ -204,7 +204,7 @@ pub fn apply(ctx: &egui::Context) {
         w.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
         w.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
         w.noninteractive.corner_radius = r;
-        // Boutons « fantômes » : invisibles au repos, teintés au survol.
+        // "Ghost" buttons: invisible at rest, tinted on hover.
         w.inactive.bg_fill = CARD;
         w.inactive.weak_bg_fill = Color32::TRANSPARENT;
         w.inactive.bg_stroke = Stroke::NONE;
@@ -234,7 +234,7 @@ pub fn apply(ctx: &egui::Context) {
 mod tests {
     use super::*;
 
-    /// Couleur `top` (éventuellement transparente) posée sur `bottom` (opaque).
+    /// Color `top` (possibly transparent) laid over `bottom` (opaque).
     fn over(top: Color32, bottom: Color32) -> Color32 {
         let a = top.a() as f32 / 255.0;
         let [r, g, b, _] = top.to_srgba_unmultiplied();
@@ -242,7 +242,7 @@ mod tests {
         Color32::from_rgb(mix(r, bottom.r()), mix(g, bottom.g()), mix(b, bottom.b()))
     }
 
-    /// Luminance relative WCAG 2.x.
+    /// WCAG 2.x relative luminance.
     fn luminance(c: Color32) -> f32 {
         let lin = |v: u8| {
             let v = v as f32 / 255.0;
@@ -260,7 +260,7 @@ mod tests {
         (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
     }
 
-    /// Fond le plus clair possible sous le texte : deux bandes de vapeur au maximum.
+    /// Lightest possible background under the text: two vapour bands at maximum.
     fn brightest_vapour() -> Color32 {
         let max = super::super::vapeur::MAX_ALPHA;
         let light = over(CLOUD_LIGHT.gamma_multiply(max), VOID);

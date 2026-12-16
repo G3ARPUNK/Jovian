@@ -19,32 +19,32 @@ const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S)
 
 pub struct JovianApp {
     text: String,
-    /// Contenu tel qu'il est sur le disque, pour savoir s'il y a des changements non enregistrés.
+    /// Content as it is on disk, to know whether there are unsaved changes.
     saved_text: String,
     current_path: Option<PathBuf>,
     preview: bool,
     sidebar_open: bool,
-    /// Panneau Ask Jovian (à droite, comme celui des notes : un seul des deux à la fois).
+    /// Ask Jovian panel (on the right, like the notes panel: only one of the two at a time).
     ask_open: bool,
     ask: AskPanel,
     notes: Vec<NoteEntry>,
     status: Option<String>,
-    /// Dernier message affiché, gardé pendant que la bulle disparaît.
+    /// Last message shown, kept while the bubble fades out.
     toast_text: String,
-    /// Note dont la mise à la corbeille a échoué (un avertissement remplace sa croix).
+    /// Note whose move to the trash failed (a warning replaces its cross).
     delete_failed: Option<PathBuf>,
-    /// Note en cours de renommage dans le panneau (clic droit → Renommer).
+    /// Note being renamed in the panel (right-click → Rename).
     renaming: Option<sidebar::Renaming>,
-    /// Sélection de l'éditeur à l'image précédente (le clic droit l'efface, voir `editor_menu`).
+    /// Editor selection on the previous frame (right-click clears it, see `editor_menu`).
     last_selection: Option<CCursorRange>,
-    /// Sélection sur laquelle agit le menu du clic droit, tant qu'il est ouvert.
+    /// Selection the right-click menu acts on, while it is open.
     menu_selection: Option<CCursorRange>,
-    /// Heure (egui) d'ouverture du panneau des notes, pour l'apparition des cartes.
+    /// Time (egui) the notes panel was opened, for the cards' entrance.
     sidebar_opened_at: f64,
-    /// Le contenu affiché a changé (autre note, aperçu MD) : il apparaît en fondu.
+    /// The displayed content changed (another note, MD preview): it fades in.
     view_changed: bool,
     view_since: f64,
-    /// Position de défilement imposée pendant une sélection à la souris (voir `edge_scroll`).
+    /// Scroll position forced during a mouse selection (see `edge_scroll`).
     drag_scroll: Option<f32>,
     #[cfg(target_os = "macos")]
     _menu: Option<muda::Menu>,
@@ -80,13 +80,13 @@ impl JovianApp {
         }
     }
 
-    /// Menu du clic droit sur du texte sélectionné : mise en forme (voir `format`).
+    /// Right-click menu on selected text: formatting (see `format`).
     fn editor_menu(&mut self, ui: &mut egui::Ui, output: TextEditOutput) {
         let response = output.response.response;
         let mut state = output.state;
 
-        // egui place le curseur au clic, même au clic droit, ce qui efface la sélection :
-        // on remet celle de l'image précédente et on la garde pour le menu.
+        // egui moves the cursor on click, even on right-click, which clears the selection:
+        // restore the one from the previous frame and keep it for the menu.
         let right_press =
             response.hovered() && ui.input(|i| i.pointer.button_pressed(PointerButton::Secondary));
         if right_press {
@@ -120,7 +120,7 @@ impl JovianApp {
             }
         });
         if applied {
-            // Le texte a changé : réappliquer la sélection dans l'éditeur.
+            // The text changed: reapply the selection in the editor.
             let range = CCursorRange::two(
                 CCursor::new(char_offset(&self.text, selection.start)),
                 CCursor::new(char_offset(&self.text, selection.end)),
@@ -130,7 +130,7 @@ impl JovianApp {
             response.request_focus();
             self.last_selection = Some(range);
         }
-        // Le menu s'ouvre au relâchement du clic droit : ne l'oublier qu'une fois refermé.
+        // The menu opens when the right button is released: only forget it once it is closed.
         if menu.is_none() && !right_press && !ui.input(|i| i.pointer.secondary_down()) {
             self.menu_selection = None;
         }
@@ -160,7 +160,7 @@ impl JovianApp {
         self.view_changed = true;
     }
 
-    /// Met la note à la corbeille. Si c'était la note ouverte, l'éditeur repart d'une note vide.
+    /// Moves the note to the trash. If it was the open note, the editor starts over with an empty note.
     fn delete(&mut self, path: PathBuf) {
         match notes::trash(&path) {
             Ok(()) => {
@@ -177,8 +177,8 @@ impl JovianApp {
         }
     }
 
-    /// Renomme une note (titre et nom du fichier). Si c'est la note ouverte, l'éditeur
-    /// suit : nouveau chemin et nouveau titre, sans perdre les changements non enregistrés.
+    /// Renames a note (heading and file name). If it is the open note, the editor
+    /// follows: new path and new heading, without losing unsaved changes.
     fn rename(&mut self, path: PathBuf, title: String) {
         let dirty = self.dirty();
         match notes::rename(&path, &title) {
@@ -198,8 +198,8 @@ impl JovianApp {
         }
     }
 
-    /// Bulle d'erreur flottante en bas de la fenêtre : elle monte avec un petit rebond
-    /// et redescend en s'effaçant quand l'erreur disparaît.
+    /// Floating error bubble at the bottom of the window: it rises with a small bounce
+    /// and slides back down, fading out, when the error goes away.
     fn toast(&mut self, ctx: &egui::Context) {
         if let Some(status) = &self.status {
             self.toast_text.clone_from(status);
@@ -246,7 +246,7 @@ impl JovianApp {
             });
     }
 
-    /// Ouvre une note ou n'importe quel fichier texte (refusé s'il n'est pas lisible).
+    /// Opens a note or any text file (refused if it is not readable).
     fn open(&mut self, path: PathBuf) {
         match files::read_text(&path) {
             Ok(text) => {
@@ -260,8 +260,8 @@ impl JovianApp {
         }
     }
 
-    /// Fichiers glissés dans la fenêtre : le premier est ouvert (s'il est lisible).
-    /// Pendant le survol, un voile invite à le déposer.
+    /// Files dropped onto the window: the first one is opened (if readable).
+    /// While hovering, a veil invites the user to drop it.
     fn drop_files(&mut self, ctx: &egui::Context) {
         let (hovering, dropped) = ctx.input(|i| {
             let dropped: Vec<PathBuf> = i
@@ -310,10 +310,10 @@ impl eframe::App for JovianApp {
         }
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
-        // Vapeur en fond, avant tout le reste (les panneaux sont transparents).
+        // Vapour in the background, before everything else (the panels are transparent).
         vapeur::paint(&ctx);
 
-        // Barre du haut (sous les boutons macOS).
+        // Top bar (below the macOS buttons).
         let state = topbar::TopbarState {
             preview: self.preview,
             sidebar_open: self.sidebar_open,
@@ -330,7 +330,7 @@ impl eframe::App for JovianApp {
                     .inner_margin(Margin::symmetric(10, 0)),
             )
             .show(ui, |ui| action = topbar::show(ui, &state));
-        // Bord inférieur de la barre : un trait de vapeur qui s'éclaire vers la droite.
+        // Bottom edge of the bar: a line of vapour that brightens towards the right.
         let edge = bar.response.rect;
         widgets::fade_line(
             ui.painter(),
@@ -374,15 +374,14 @@ impl eframe::App for JovianApp {
         self.drop_files(&ctx);
         self.toast(&ctx);
 
-        // Panneau des notes.
-        // Panneau des notes : il glisse depuis la droite.
+        // Notes panel: it slides in from the right.
         let mut out = sidebar::SidebarOutput::default();
         Panel::right("notes")
             .resizable(true)
             .default_size(320.0)
             .size_range(200.0..=500.0)
             .show_separator_line(false)
-            // Panneau transparent : la carte de verre teinté flotte au-dessus de la vapeur.
+            // Transparent panel: the tinted glass card floats above the vapour.
             .frame(Frame::new().inner_margin(Margin {
                 left: 4,
                 right: 10,
@@ -408,7 +407,7 @@ impl eframe::App for JovianApp {
                         );
                     });
             });
-        // Panneau Ask Jovian, au même endroit.
+        // Ask Jovian panel, in the same place.
         Panel::right("ask")
             .resizable(true)
             .default_size(360.0)
@@ -429,7 +428,7 @@ impl eframe::App for JovianApp {
                     .inner_margin(Margin::same(10))
                     .show(ui, |ui| {
                         ui.set_min_size(ui.available_size());
-                        // Jovian peut modifier la note (en mémoire : on enregistre avec ⌘S).
+                        // Jovian can edit the note (in memory: saving is done with ⌘S).
                         let title = notes::first_heading(&self.text);
                         self.ask.show(ui, &mut self.text, title.as_deref());
                     });
@@ -444,8 +443,8 @@ impl eframe::App for JovianApp {
             self.open(path);
         }
 
-        // Éditeur / rendu. Un fichier qui n'est pas du Markdown (texte, script, config…)
-        // reste en texte brut, même avec l'aperçu MD allumé.
+        // Editor / preview. A file that is not Markdown (text, script, config…)
+        // stays as plain text, even with the MD preview on.
         let preview = self.preview && self.current_path.as_deref().is_none_or(files::is_markdown);
         if std::mem::take(&mut self.view_changed) {
             self.view_since = now;
@@ -453,7 +452,7 @@ impl eframe::App for JovianApp {
         CentralPanel::no_frame()
             .frame(Frame::new().inner_margin(Margin::symmetric(28, 18)))
             .show(ui, |ui| {
-                // Changement de note ou d'affichage : le contenu monte en fondu.
+                // Note or view change: the content rises and fades in.
                 let t = widgets::appear(ui, self.view_since, 0.0, motion::SLOW);
                 ui.multiply_opacity(t);
                 ui.add_space((1.0 - t) * 18.0);
@@ -476,8 +475,8 @@ impl eframe::App for JovianApp {
                             .lock_focus(true);
                         let output = editor.show(ui);
                         let response = output.response.response.clone();
-                        // Note vide : le curseur s'y place tout seul, sauf si un autre
-                        // champ (Ask Jovian) a le focus.
+                        // Empty note: the cursor goes there by itself, unless another
+                        // field (Ask Jovian) has the focus.
                         let nothing_focused = ui.memory(|m| m.focused().is_none());
                         if self.text.is_empty() && nothing_focused {
                             response.request_focus();
@@ -496,9 +495,9 @@ impl eframe::App for JovianApp {
     }
 }
 
-/// ⌘Z mot par mot. egui ne crée un point d'annulation qu'après 1 s sans taper
-/// (ou toutes les 30 s) : en écrivant d'une traite, ⌘Z effaçait tout le passage.
-/// On en ajoute un à chaque fin de mot (espace, Entrée) et à chaque collage.
+/// ⌘Z word by word. egui only creates an undo point after 1 s without typing
+/// (or every 30 s): when writing in one go, ⌘Z erased the whole passage.
+/// We add one at the end of every word (space, Enter) and on every paste.
 fn word_undo_point(ui: &egui::Ui, output: &TextEditOutput, text: &str) {
     if !output.response.response.changed() {
         return;
@@ -519,7 +518,7 @@ fn word_undo_point(ui: &egui::Ui, output: &TextEditOutput, text: &str) {
         return;
     };
     if word_break {
-        // L'annuleur est partagé (Arc) avec l'état gardé par egui.
+        // The undoer is shared (Arc) with the state kept by egui.
         let mut state = output.state.clone();
         let mut undoer = state.undoer();
         undoer.add_undo(&(range, text.to_owned()));
@@ -527,11 +526,11 @@ fn word_undo_point(ui: &egui::Ui, output: &TextEditOutput, text: &str) {
     }
 }
 
-/// Sélection à la souris : quand le pointeur s'approche du haut ou du bas de la zone
-/// visible (ou en sort), la page défile, d'autant plus vite qu'il est loin. Retourne
-/// le pas de défilement de cette image (`None` hors sélection). Pendant la sélection,
-/// l'app impose elle-même la position (`drag_scroll`) : sinon egui, qui fait défiler
-/// la page pour garder le curseur visible, saccade.
+/// Mouse selection: when the pointer gets close to the top or bottom of the visible
+/// area (or leaves it), the page scrolls, faster the further away it is. Returns
+/// this frame's scroll step (`None` outside a selection). During the selection, the
+/// app forces the position itself (`drag_scroll`): otherwise egui, which scrolls the
+/// page to keep the cursor visible, stutters.
 fn edge_scroll(ui: &egui::Ui, editor: &egui::Response) -> Option<f32> {
     if !editor.dragged() {
         return None;
@@ -540,14 +539,14 @@ fn edge_scroll(ui: &egui::Ui, editor: &egui::Response) -> Option<f32> {
     let visible = ui.clip_rect();
     let speed = pointer.map_or(0.0, |p| edge_speed(p.y, visible.top(), visible.bottom()));
     if speed != 0.0 {
-        // Continuer à défiler même si la souris ne bouge plus.
+        // Keep scrolling even if the mouse stops moving.
         ui.ctx().request_repaint();
     }
     Some(speed * dt)
 }
 
-/// Vitesse de défilement (px/s, positive vers le bas) pour un pointeur à la hauteur `y`
-/// dans une zone visible allant de `top` à `bottom`.
+/// Scroll speed (px/s, positive downwards) for a pointer at height `y`
+/// in a visible area going from `top` to `bottom`.
 fn edge_speed(y: f32, top: f32, bottom: f32) -> f32 {
     let zone = motion::EDGE_SCROLL_ZONE;
     let depth = if y < top + zone {
@@ -557,25 +556,25 @@ fn edge_speed(y: f32, top: f32, bottom: f32) -> f32 {
     } else {
         return 0.0;
     };
-    // Démarrage en douceur (courbe au carré), pleine vitesse à deux zones de profondeur.
+    // Gentle start (squared curve), full speed at two zones deep.
     let t = (depth / (2.0 * zone)).clamp(-1.0, 1.0);
     t * t.abs() * motion::EDGE_SCROLL_SPEED
 }
 
-/// Position en octets du `chars`-ième caractère de `text`.
+/// Byte position of the `chars`-th character of `text`.
 fn byte_offset(text: &str, chars: usize) -> usize {
     text.char_indices()
         .nth(chars)
         .map_or(text.len(), |(i, _)| i)
 }
 
-/// Nombre de caractères avant la position `bytes` de `text`.
+/// Number of characters before byte position `bytes` of `text`.
 fn char_offset(text: &str, bytes: usize) -> usize {
-    // Robuste même si une position tombe au milieu d'un caractère.
+    // Robust even if a position falls in the middle of a character.
     text.char_indices().take_while(|(i, _)| *i < bytes).count()
 }
 
-/// Icône de chaque action du menu du clic droit.
+/// Icon of each right-click menu action.
 fn style_icon(style: Style) -> &'static str {
     match style {
         Style::Bold => icons::TEXT_B,
@@ -597,19 +596,19 @@ mod tests {
         assert_eq!(edge_speed(300.0, 0.0, 600.0), 0.0);
         assert!(edge_speed(zone / 2.0, 0.0, 600.0) < 0.0);
         assert!(edge_speed(600.0 - zone / 2.0, 0.0, 600.0) > 0.0);
-        // Loin hors de la vue : vitesse maximale, pas plus.
+        // Far outside the view: maximum speed, no more.
         assert_eq!(edge_speed(5000.0, 0.0, 600.0), motion::EDGE_SCROLL_SPEED);
         assert_eq!(edge_speed(-5000.0, 0.0, 600.0), -motion::EDGE_SCROLL_SPEED);
     }
 
-    /// Taper « bonjour le monde » d'une traite puis ⌘Z ne retire que le dernier mot.
+    /// Typing "bonjour le monde" in one go then ⌘Z only removes the last word.
     #[test]
     fn undo_removes_one_word() {
         let ctx = Context::default();
         let mut text = String::new();
         let mut time = 0.0;
         let mut pass = |text: &mut String, events: Vec<Event>| {
-            time += 0.02; // bien moins que la seconde de pause d'egui
+            time += 0.02; // well below egui's one-second pause
             let input = RawInput {
                 events,
                 time: Some(time),

@@ -1,4 +1,4 @@
-//! Intègre l'icône dans l'exécutable Windows. Ne fait rien sur les autres plateformes.
+//! Embeds the icon in the Windows executable. Does nothing on other platforms.
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/jovian.ico");

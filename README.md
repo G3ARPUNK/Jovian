@@ -1,50 +1,62 @@
 <p align="center">
-  <img src="icon.png" alt="Icône de Jovian" width="160">
+  <img src="icon.png" alt="Jovian icon" width="160">
 </p>
 
 # Jovian
 
-Une app de prise de notes en Markdown, minimaliste et sans distraction, écrite en Rust.
+A minimalist, distraction-free Markdown notes app, written in Rust.
 
-Une page vide, quelques boutons en haut à droite (dossier des notes, rendu Markdown, liste des notes, nouvelle note) et ⌘S pour enregistrer. Les notes sont de simples fichiers `.md`, rangés dans `~/Documents/Jovian/notes/`.
+A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain `.md` files stored in `~/Documents/Jovian/notes/`, and Jovian can also open and edit any other text file on your disk.
 
-Un clic droit sur du texte sélectionné permet de le mettre en gras, en italique, en code, en titre ou en sous-titre. Dans la liste des notes, la croix à droite d'une note la met à la corbeille, et un clic droit permet de la renommer.
+<p align="center">
+  <img src="Image1.png" alt="Editor" width="45%">
+  <img src="Image2.png" alt="Markdown preview and notes panel" width="45%">
+</p>
 
-Le bouton **Ask Jovian** (l'alien) ouvre un appel vidéo cosmique avec Jovian : on lui pose des questions sur la note en cours, et Claude répond. Il faut que [Claude Code](https://claude.com/claude-code) soit installé et connecté (lancer `claude` une fois dans un terminal).
+## Features
 
-## Compiler l'app
+- **Editor**: plain-text editing, ⌘S to save, ⌘Z undoes word by word. Right-click a selection to make it bold, italic, code, a heading or a subheading. Selecting text near the top or bottom edge scrolls the page.
+- **Markdown preview** (MD button): headings, bold, tables, task lists, syntax-highlighted code blocks (~200 languages) and clickable links.
+- **Notes panel**: lists your notes; click to open, the cross moves a note to the trash, right-click to rename it.
+- **Open any text file**: Markdown, plain text, scripts, config files… with the open-file button or by dropping the file onto the window. It is saved in place, like in any text editor. The MD preview only applies to Markdown files.
+- **Ask Jovian** (the alien): a cosmic video call with Jovian, who answers questions about the current note and can edit it for you (with undo). Powered by Claude: [Claude Code](https://claude.com/claude-code) must be installed and signed in (run `claude` once in a terminal). No API key needed.
+- **"Brume jovienne" theme**: green like the icon, with slowly drifting vapour in the background and the Nunito and JetBrains Mono fonts built in.
 
-**Prérequis** : installer Rust 1.95 ou plus récent avec [rustup](https://rustup.rs) :
+The interface is in French.
+
+## Building
+
+**Requirements**: Rust 1.95 or newer, installed with [rustup](https://rustup.rs):
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ```
 
-Sur Linux, il faut aussi les bibliothèques de fenêtrage. Sur Debian ou Ubuntu :
-`sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev`
-
-**Pendant le développement** (compilation rapide, app plus lente) :
+On Linux, you also need the windowing libraries. On Debian or Ubuntu:
 
 ```sh
-cargo run -p jovian
+sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
 ```
 
-**Version optimisée** (plus rapide et plus fluide, à utiliser au quotidien) :
+**Run it**:
 
 ```sh
-cargo run --release -p jovian      # compile et lance
-cargo build --release -p jovian    # compile seulement : target/release/jovian
+cargo run -p jovian                # development build (fast to compile, slower app)
+cargo run --release -p jovian      # optimized build, for everyday use
+cargo build --release -p jovian    # build only: target/release/jovian
 ```
 
-**App macOS avec son icône** (`Jovian.app`) :
+**macOS app** (`Jovian.app`, with its icon):
 
 ```sh
-./scripts/bundle-macos.sh            # crée target/release/Jovian.app
-./scripts/bundle-macos.sh --install  # crée l'app et la copie dans /Applications
+./scripts/bundle-macos.sh            # creates target/release/Jovian.app
+./scripts/bundle-macos.sh --install  # also copies it to /Applications
 ```
 
-**Windows** : `cargo build --release -p jovian` produit `target\release\jovian.exe`, avec l'icône déjà intégrée. Il faut compiler sur Windows même.
+**Windows**: `cargo build --release -p jovian` produces `target\release\jovian.exe` with the icon embedded. Build on Windows itself.
 
-**Linux** : `cargo build --release -p jovian`. L'icône s'affiche dans la fenêtre et la barre des tâches.
+**Linux**: `cargo build --release -p jovian`. The icon shows in the window and the taskbar.
 
-**Changer l'icône** : remplace `icon.png` (carré, fond transparent), puis lance `./scripts/make-icons.sh` (sur macOS) pour régénérer les icônes de toutes les plateformes.
+**Tests**: `cargo test`. The tests that really call Claude are skipped by default: `cargo test -- --ignored`.
+
+**Changing the icon**: replace `icon.png` (square, transparent background), then run `./scripts/make-icons.sh` on macOS to regenerate the icons for every platform.

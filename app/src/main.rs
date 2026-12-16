@@ -11,7 +11,7 @@ mod ui;
 
 use eframe::egui;
 
-/// Icône intégrée au binaire : fenêtre / barre des tâches (Windows, Linux) et Dock (macOS).
+/// Icon embedded in the binary: window / taskbar (Windows, Linux) and Dock (macOS).
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 
 fn main() -> eframe::Result {
@@ -25,7 +25,7 @@ fn main() -> eframe::Result {
             .with_app_id("jovian")
             .with_inner_size([900.0, 700.0])
             .with_min_inner_size([400.0, 300.0])
-            // Barre de titre transparente : les boutons macOS restent, la barre est dessinée par l'app.
+            // Transparent title bar: the macOS buttons stay, the bar is drawn by the app.
             .with_fullsize_content_view(true)
             .with_titlebar_shown(false)
             .with_title_shown(false),

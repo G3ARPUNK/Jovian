@@ -1,17 +1,17 @@
-//! Accès au dossier local des notes (`~/Documents/Jovian/notes`).
+//! Access to the local notes folder (`~/Documents/Jovian/notes`).
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Une note présente sur le disque.
+/// A note on disk.
 pub struct NoteEntry {
     pub path: PathBuf,
     pub title: String,
 }
 
-/// Dossier des notes : `~/Documents/Jovian/notes` (ou `~/Jovian/notes` sans dossier Documents).
+/// Notes folder: `~/Documents/Jovian/notes` (or `~/Jovian/notes` without a Documents folder).
 pub fn notes_dir() -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
@@ -24,7 +24,7 @@ pub fn ensure_dir() -> io::Result<()> {
     fs::create_dir_all(notes_dir())
 }
 
-/// Liste les fichiers `.md`, les plus récemment modifiés en premier.
+/// Lists the `.md` files, most recently modified first.
 pub fn list() -> Vec<NoteEntry> {
     let Ok(read) = fs::read_dir(notes_dir()) else {
         return Vec::new();
@@ -52,8 +52,8 @@ pub fn load(path: &Path) -> io::Result<String> {
     fs::read_to_string(path)
 }
 
-/// Enregistre `text`. Si `path` est `None`, un nouveau fichier est créé avec un nom
-/// tiré du premier titre (ou de l'heure actuelle). Retourne le chemin utilisé.
+/// Saves `text`. If `path` is `None`, a new file is created with a name taken
+/// from the first heading (or the current time). Returns the path used.
 pub fn save(path: Option<&Path>, text: &str) -> io::Result<PathBuf> {
     let path = match path {
         Some(p) => p.to_path_buf(),
@@ -66,7 +66,7 @@ pub fn save(path: Option<&Path>, text: &str) -> io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Ouvre le dossier des notes dans le gestionnaire de fichiers (Finder, Explorateur, etc.).
+/// Opens the notes folder in the file manager (Finder, Explorer, etc.).
 pub fn open_dir() -> io::Result<()> {
     ensure_dir()?;
     let opener = if cfg!(target_os = "macos") {
@@ -82,13 +82,13 @@ pub fn open_dir() -> io::Result<()> {
         .map(drop)
 }
 
-/// Met la note à la corbeille du système : elle reste récupérable.
+/// Moves the note to the system trash: it stays recoverable.
 pub fn trash(path: &Path) -> Result<(), trash::Error> {
     #[cfg(target_os = "macos")]
     {
         use trash::macos::{DeleteMethod, TrashContextExtMacos};
-        // Par défaut, `trash` passe par le Finder (AppleScript), ce qui demande une
-        // autorisation macOS. NSFileManager fait la même chose sans autorisation.
+        // By default, `trash` goes through the Finder (AppleScript), which asks for a
+        // macOS permission. NSFileManager does the same without a permission.
         let mut ctx = trash::TrashContext::default();
         ctx.set_delete_method(DeleteMethod::NsFileManager);
         ctx.delete(path)
@@ -99,9 +99,9 @@ pub fn trash(path: &Path) -> Result<(), trash::Error> {
     }
 }
 
-/// Renomme une note : son premier titre devient `title` (ajouté en haut s'il n'y en a
-/// pas) et le fichier prend le nom qui en découle (`Mon Titre` → `mon-titre.md`), dans le
-/// même dossier. Retourne le nouveau chemin.
+/// Renames a note: its first heading becomes `title` (added at the top if there is
+/// none) and the file takes the matching name (`My Title` → `my-title.md`), in the
+/// same folder. Returns the new path.
 pub fn rename(path: &Path, title: &str) -> io::Result<PathBuf> {
     let title = title.trim();
     let base = slugify(title);
@@ -121,8 +121,8 @@ pub fn rename(path: &Path, title: &str) -> io::Result<PathBuf> {
     Ok(new)
 }
 
-/// `text` avec `title` comme premier titre : le texte du premier titre est remplacé
-/// (son niveau est gardé), ou `# title` est ajouté en haut s'il n'y a pas de titre.
+/// `text` with `title` as its first heading: the first heading's text is replaced
+/// (its level is kept), or `# title` is added at the top if there is no heading.
 pub fn set_heading(text: &str, title: &str) -> String {
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
     let found = lines.iter_mut().find(|l| l.trim_start().starts_with('#'));
@@ -139,7 +139,7 @@ pub fn set_heading(text: &str, title: &str) -> String {
     }
 }
 
-/// Premier titre `#` (n'importe quel niveau) du texte, sans les `#`.
+/// First `#` heading (any level) of the text, without the `#`.
 pub fn first_heading(text: &str) -> Option<String> {
     text.lines()
         .map(str::trim_start)
@@ -180,8 +180,8 @@ fn new_path(text: &str) -> PathBuf {
     unique_path(&notes_dir(), &base, None)
 }
 
-/// `dir/base.md`, ou `base-2.md`, `base-3.md`… si le nom est déjà pris par un autre
-/// fichier que `except` (la note qu'on renomme garde son nom s'il ne change pas).
+/// `dir/base.md`, or `base-2.md`, `base-3.md`… if the name is already taken by a file
+/// other than `except` (the note being renamed keeps its name if it does not change).
 fn unique_path(dir: &Path, base: &str, except: Option<&Path>) -> PathBuf {
     let mut candidate = dir.join(format!("{base}.md"));
     let mut n = 2;
@@ -223,7 +223,7 @@ mod tests {
         fs::write(&old, "# Vieux\ncontenu").unwrap();
         fs::write(dir.join("pris.md"), "autre").unwrap();
 
-        // Nouveau nom : le fichier est déplacé, le titre change, le contenu reste.
+        // New name: the file is moved, the heading changes, the content stays.
         let new = rename(&old, "Mon Nouveau Nom").unwrap();
         assert_eq!(new, dir.join("mon-nouveau-nom.md"));
         assert!(!old.exists());
@@ -232,13 +232,13 @@ mod tests {
             "# Mon Nouveau Nom\ncontenu"
         );
 
-        // Même nom de fichier (seule la casse change) : la note garde son fichier.
+        // Same file name (only the case changes): the note keeps its file.
         assert_eq!(rename(&new, "mon nouveau NOM").unwrap(), new);
-        // Nom déjà pris par une autre note : suffixe -2, l'autre note n'est pas touchée.
+        // Name already taken by another note: -2 suffix, the other note is untouched.
         let other = rename(&new, "Pris").unwrap();
         assert_eq!(other, dir.join("pris-2.md"));
         assert_eq!(fs::read_to_string(dir.join("pris.md")).unwrap(), "autre");
-        // Nom vide : refusé, rien ne bouge.
+        // Empty name: refused, nothing moves.
         assert!(rename(&other, "  !! ").is_err());
         assert!(other.exists());
 

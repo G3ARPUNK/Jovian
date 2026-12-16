@@ -6,25 +6,25 @@ edition.workspace = true
 [dependencies]
 eframe = "0.38"
 pulldown-cmark = { version = "0.13", default-features = false }
-# Icônes : variante normale, et pleine pour les boutons actifs.
+# Icons: regular variant, and filled for active buttons.
 egui-phosphor = { version = "0.15", features = ["regular", "fill"] }
 dirs = "7"
-# Ask Jovian : lecture des réponses de Claude Code (flux JSON).
+# Ask Jovian: reading Claude Code's replies (JSON stream).
 serde_json = "1"
-# Coloration des blocs de code : moteur de Sublime Text, avec les ~200 syntaxes de `bat`
-# (Swift, Dockerfile, TypeScript…) intégrées au binaire. Regex en pur Rust, sans thèmes :
-# les couleurs viennent de `theme::syntax`.
+# Code block highlighting: the Sublime Text engine, with the ~200 syntaxes from `bat`
+# (Swift, Dockerfile, TypeScript…) built into the binary. Pure Rust regex, no themes:
+# colors come from `theme::syntax`.
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
-# Suppression des notes : mise à la corbeille du système (récupérable).
+# Deleting notes: moved to the system trash (recoverable).
 trash = "5"
-# Bouton « Ouvrir un fichier » : sélecteur natif (portail XDG sous Linux, sans GTK).
+# "Open a file" button: native picker (XDG portal on Linux, no GTK).
 rfd = "0.18"
 
-# Barre de menus native (Jovian → À propos, Masquer, Quitter).
+# Native menu bar (Jovian → About, Hide, Quit).
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = "0.22"
 
-# Icône de l'exécutable Windows (voir build.rs). Ne s'installe que pour une compilation sous Windows.
+# Windows executable icon (see build.rs). Only installed when building on Windows.
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

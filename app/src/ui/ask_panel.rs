@@ -1,5 +1,5 @@
-//! Panneau « Ask Jovian » : un appel vidéo cosmique avec Jovian, la conversation, et un
-//! champ pour poser une question sur la note en cours (voir `crate::ask`).
+//! "Ask Jovian" panel: a cosmic video call with Jovian, the conversation, and a
+//! field to ask a question about the current note (see `crate::ask`).
 
 use eframe::egui::{
     self, Align, Align2, Color32, ColorImage, CornerRadius, FontFamily, FontId, Frame, Key, Layout,
@@ -14,20 +14,20 @@ use crate::ask::{Ask, EditState, Reply};
 use crate::note_edit::{self, Op, Segment};
 
 const JOVIAN: &[u8] = include_bytes!("../../assets/jovian.png");
-/// Hauteur de la zone de saisie, en bas du panneau.
+/// Height of the input area, at the bottom of the panel.
 const INPUT_HEIGHT: f32 = 92.0;
-/// Hauteur maximale du texte du champ de question : au-delà, il défile.
+/// Maximum height of the question field's text: beyond it, it scrolls.
 const INPUT_MAX_TEXT: f32 = 160.0;
-/// Lignes affichées au plus de chaque côté d'une carte de modification.
+/// Maximum lines shown on each side of an edit card.
 const EDIT_PREVIEW_LINES: usize = 6;
 
-/// Ce que fait Jovian : l'écran s'anime différemment.
+/// What Jovian is doing: the screen animates differently.
 #[derive(Clone, Copy, PartialEq)]
 enum Activity {
     Idle,
-    /// Question envoyée, la réponse n'a pas commencé : le signal se cherche.
+    /// Question sent, the reply has not started: the signal is searching.
     Listening,
-    /// La réponse arrive.
+    /// The reply is arriving.
     Speaking,
 }
 
@@ -35,15 +35,15 @@ enum Activity {
 pub struct AskPanel {
     ask: Ask,
     input: String,
-    /// Hauteur du champ de question à l'image précédente : il grandit avec le texte,
-    /// et la conversation lui laisse la place.
+    /// Height of the question field on the previous frame: it grows with the text,
+    /// and the conversation makes room for it.
     input_height: f32,
     texture: Option<TextureHandle>,
 }
 
 impl AskPanel {
-    /// Dessine le panneau. `note` et `title` : la note ouverte, envoyée avec la question.
-    /// Jovian peut modifier `note` (blocs `<modif>` de ses réponses, voir `note_edit`).
+    /// Draws the panel. `note` and `title`: the open note, sent with the question.
+    /// Jovian can edit `note` (`<modif>` blocks in its replies, see `note_edit`).
     pub fn show(&mut self, ui: &mut egui::Ui, note: &mut String, title: Option<&str>) {
         self.apply_edits(note);
         let activity = match self.ask.exchanges.last() {
@@ -57,7 +57,7 @@ impl AskPanel {
             _ => Activity::Idle,
         };
 
-        // Écran de l'appel.
+        // Call screen.
         let width = ui.available_width();
         let (rect, _) =
             ui.allocate_exact_size(Vec2::new(width, width * 0.68), egui::Sense::hover());
@@ -75,13 +75,13 @@ impl AskPanel {
             .stick_to_bottom(true)
             .show(ui, |ui| self.conversation(ui, note));
 
-        // Saisie.
+        // Input.
         ui.add_space(6.0);
         self.input_row(ui, note, title);
     }
 
-    /// Applique à `note` les modifications des réponses qui viennent de se terminer.
-    /// Une réponse arrêtée ou en erreur ne modifie rien.
+    /// Applies to `note` the edits of the replies that just finished.
+    /// A stopped or failed reply changes nothing.
     fn apply_edits(&mut self, note: &mut String) {
         for exchange in &mut self.ask.exchanges {
             if exchange.edit.processed {
@@ -161,8 +161,8 @@ impl AskPanel {
 
     fn input_row(&mut self, ui: &mut egui::Ui, note: &str, title: Option<&str>) {
         let id = ui.scope_id().with("ask-input");
-        // Entrée envoie, Maj+Entrée va à la ligne. La touche est retirée avant que le
-        // champ ne la voie (sinon il insérerait un retour à la ligne).
+        // Enter sends, Shift+Enter inserts a line break. The key is removed before the
+        // field sees it (otherwise it would insert a line break).
         let focused = ui.memory(|m| m.has_focus(id));
         let enter = focused && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
         let busy = self.ask.busy();
@@ -185,9 +185,9 @@ impl AskPanel {
                 ui.horizontal_top(|ui| {
                     let width = ui.available_width() - 44.0;
                     let font = FontId::new(15.5, FontFamily::Proportional);
-                    // Hauteur voulue par le texte, mesurée ici : la zone de défilement
-                    // ne prendrait sinon que la place restante en bas du panneau, et le
-                    // champ ne grandirait jamais. 8 : marges internes du champ.
+                    // Height wanted by the text, measured here: otherwise the scroll area would only
+                    // take the space left at the bottom of the panel, and the field would never
+                    // grow. 8: the field's inner margins.
                     let text_height =
                         ui.fonts_mut(|f| {
                             f.layout(self.input.clone(), font.clone(), theme::TEXT, width - 8.0)
@@ -202,8 +202,8 @@ impl AskPanel {
                         .hint_text(RichText::new("Demande à Jovian…").color(theme::TEXT_FAINT))
                         .desired_rows(2)
                         .desired_width(width);
-                    // Le champ grandit avec le texte jusqu'à INPUT_MAX_TEXT, puis défile
-                    // (le curseur reste visible : egui fait défiler jusqu'à lui).
+                    // The field grows with the text up to INPUT_MAX_TEXT, then scrolls
+                    // (the cursor stays visible: egui scrolls to it).
                     ScrollArea::vertical()
                         .id_salt("ask-input-scroll")
                         .max_height(INPUT_MAX_TEXT)
@@ -227,8 +227,8 @@ impl AskPanel {
                     });
                 });
             });
-        // 6 : l'espace au-dessus du champ. Si la hauteur change, on redessine tout de
-        // suite pour que la conversation lui laisse la place.
+        // 6: the space above the field. If the height changes, redraw right away
+        // so the conversation makes room for it.
         let height = frame.response.rect.height() + 6.0;
         if (height - self.input_height).abs() > 0.5 {
             self.input_height = height;
@@ -255,16 +255,16 @@ fn question_bubble(ui: &mut egui::Ui, text: &str) {
             .inner_margin(Margin::symmetric(12, 8))
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width() * 0.85);
-                // La bulle est dans une mise en page horizontale (alignée à droite), où un
-                // texte ne passe pas à la ligne par défaut : une longue question ferait
-                // grandir le panneau et sortir les bulles du cadre. `wrap` l'impose.
+                // The bubble is in a horizontal layout (right-aligned), where text does
+                // not wrap by default: a long question would make the panel grow and push
+                // the bubbles out of the frame. `wrap` forces it.
                 ui.add(egui::Label::new(RichText::new(text).size(15.0).color(theme::TEXT)).wrap());
             });
     });
 }
 
-/// `index` : rang de la réponse dans la conversation (identifiant de ses zones de défilement).
-/// `edit` : ce que la réponse a changé dans `note`, qu'on peut annuler.
+/// `index`: position of the reply in the conversation (identifier of its scroll areas).
+/// `edit`: what the reply changed in `note`, which can be undone.
 fn answer_bubble(
     ui: &mut egui::Ui,
     index: usize,
@@ -294,8 +294,8 @@ fn answer_bubble(
                 let mut edits = 0;
                 for (k, segment) in note_edit::split(&reply.text).iter().enumerate() {
                     match segment {
-                        // La bulle garde la largeur du panneau : un élément trop large (long
-                        // tableau…) défile à l'intérieur au lieu de la faire déborder.
+                        // The bubble keeps the panel's width: an element that is too wide (long
+                        // table…) scrolls inside it instead of overflowing.
                         Segment::Text(text) => {
                             ScrollArea::horizontal()
                                 .id_salt(("reply", index, k))
@@ -323,7 +323,7 @@ fn answer_bubble(
                 }
                 undo_row(ui, edit, note);
             } else if !reply.done {
-                // Points qui clignotent en attendant le premier mot.
+                // Dots that blink while waiting for the first word.
                 let n = (time * 3.0) as usize % 4;
                 ui.label(
                     RichText::new(format!("Réception du signal{}", ".".repeat(n)))
@@ -347,9 +347,9 @@ fn answer_bubble(
         });
 }
 
-/// Carte d'une modification : son type, puis les lignes retirées (rouge) et ajoutées
-/// (vert). `status` : `None` tant que la réponse arrive ; ensuite le résultat de la
-/// modification, ou `Some(None)` si elle n'a pas été appliquée (réponse interrompue).
+/// An edit's card: its kind, then the removed lines (red) and added lines
+/// (green). `status`: `None` while the reply is arriving; then the result of the
+/// edit, or `Some(None)` if it was not applied (reply interrupted).
 fn edit_card(ui: &mut egui::Ui, op: &Op, status: Option<Option<&Result<(), String>>>) {
     let (removed, added) = match op {
         Op::Replace { avant, apres } => (avant.as_str(), apres.as_str()),
@@ -386,7 +386,7 @@ fn edit_card(ui: &mut egui::Ui, op: &Op, status: Option<Option<&Result<(), Strin
         });
 }
 
-/// Lignes d'un côté de la modification, sur fond teinté, coupées après quelques lignes.
+/// Lines on one side of the edit, on a tinted background, cut after a few lines.
 fn diff_lines(ui: &mut egui::Ui, text: &str, sign: &str, color: Color32, fill: Color32) {
     if text.is_empty() {
         return;
@@ -420,8 +420,8 @@ fn diff_lines(ui: &mut egui::Ui, text: &str, sign: &str, color: Color32, fill: C
         });
 }
 
-/// Sous une réponse qui a modifié la note : « Annuler », tant que la note n'a pas changé
-/// depuis (sinon on effacerait ce qui a été écrit après).
+/// Under a reply that edited the note: "Undo", as long as the note has not changed
+/// since (otherwise it would erase what was written afterwards).
 fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
     if edit.before.is_none() {
         return;
@@ -449,7 +449,7 @@ fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
     }
 }
 
-/// Nombre pseudo-aléatoire entre 0 et 1 (bruit de l'écran, sans dépendance).
+/// Pseudo-random number between 0 and 1 (screen noise, no dependency).
 fn noise(seed: u32) -> f32 {
     let mut x = seed.wrapping_mul(0x9E37_79B9) ^ 0x85EB_CA6B;
     x ^= x >> 15;
@@ -458,8 +458,8 @@ fn noise(seed: u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
-/// L'écran de l'appel : Jovian derrière une vitre, avec lignes de balayage, parasites,
-/// vignettage et indicateurs. Il s'anime selon `activity`.
+/// The call screen: Jovian behind glass, with scan lines, static,
+/// vignetting and indicators. It animates according to `activity`.
 fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Activity) {
     let ctx = ui.ctx().clone();
     let time = ctx.input(|i| i.time);
@@ -471,7 +471,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         motion::SLOW,
     );
 
-    // Boîtier et lueur (plus forte quand Jovian parle).
+    // Casing and glow (stronger when Jovian speaks).
     let outer = CornerRadius::same(radius::XL);
     let pulse = 0.5 + 0.5 * (t * 2.2).sin();
     painter.add(theme::glow(0.35 + live * (0.4 + 0.25 * pulse)).as_shape(rect, outer));
@@ -485,7 +485,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     let screen = rect.shrink(7.0);
     let inner = CornerRadius::same(radius::LG);
 
-    // Image « cover » qui respire lentement, avec un léger panoramique.
+    // "Cover" image that breathes slowly, with a slight pan.
     let size = texture.resolution_vec2();
     let zoom = 1.06 + 0.025 * (t * 0.45).sin();
     let (sw, sh) = (screen.width(), screen.height());
@@ -494,7 +494,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     let pan = Vec2::new(0.015 * (t * 0.23).sin(), 0.012 * (t * 0.31).cos());
     let uv_center = Pos2::new(0.5, 0.42) + pan;
     let uv = Rect::from_center_size(uv_center, uv_size);
-    // Teinte verte, et l'image s'assombrit un peu quand le signal se cherche.
+    // Green tint, and the image darkens a little while the signal is searching.
     let dim = if activity == Activity::Listening {
         0.75 + 0.15 * (t * 9.0).sin().abs()
     } else {
@@ -507,7 +507,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
 
     let clip = painter.with_clip_rect(screen);
 
-    // Parasites quand le signal se cherche : bandes de l'image décalées.
+    // Static while the signal is searching: shifted image bands.
     if activity == Activity::Listening {
         let frame = (time * 14.0) as u32;
         for k in 0..3 {
@@ -526,7 +526,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         }
     }
 
-    // Lignes de balayage qui défilent doucement.
+    // Scan lines scrolling gently.
     let roll = (t * 12.0) % 3.0;
     let mut y = screen.top() + roll;
     while y < screen.bottom() {
@@ -538,7 +538,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         y += 3.0;
     }
 
-    // Bande d'interférence qui descend toutes les quelques secondes.
+    // Interference band that comes down every few seconds.
     let period = if activity == Activity::Listening {
         1.6
     } else {
@@ -551,7 +551,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     );
     widgets::fade_rect(&clip, band, theme::ACCENT_BRIGHT, &[0.0, 0.14, 0.0], true);
 
-    // Vignettage : bords assombris.
+    // Vignetting: darkened edges.
     let edge = sh * 0.22;
     let black = Color32::BLACK;
     widgets::fade_rect(
@@ -595,10 +595,10 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         StrokeKind::Inside,
     );
 
-    // Indicateurs.
+    // Indicators.
     let mono = |size| FontId::new(size, FontFamily::Monospace);
     let pad = 12.0;
-    // « EN DIRECT » avec un point qui clignote.
+    // "EN DIRECT" with a blinking dot.
     let dot = Pos2::new(screen.left() + pad + 4.0, screen.top() + pad + 6.0);
     let blink = 0.55 + 0.45 * (t * 3.0).sin();
     painter.circle_filled(dot, 4.0, theme::DANGER.gamma_multiply(blink));
@@ -609,7 +609,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         mono(11.0),
         theme::TEXT,
     );
-    // Barres de signal : elles se cherchent pendant l'écoute.
+    // Signal bars: they search while listening.
     let lit = match activity {
         Activity::Listening => 1 + (time * 5.0) as usize % 4,
         _ => 4,
@@ -628,7 +628,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         };
         painter.rect_filled(bar, CornerRadius::same(1), color);
     }
-    // Nom du canal, et ondes sonores quand Jovian parle.
+    // Channel name, and sound waves when Jovian speaks.
     let label = match activity {
         Activity::Idle => "JOVIAN · CANAL 7",
         Activity::Listening => "RÉCEPTION…",
@@ -661,7 +661,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         );
     }
 
-    // L'écran bouge en continu : 30 images par seconde suffisent.
+    // The screen moves constantly: 30 frames per second are enough.
     ctx.request_repaint_after(std::time::Duration::from_millis(1000 / motion::AMBIENT_FPS));
 }
 
@@ -675,7 +675,7 @@ mod tests {
     use super::*;
     use crate::ask::Exchange;
 
-    /// Dessine le panneau dans ses trois états (sans appeler Claude) : ni blocage ni panique.
+    /// Draws the panel in its three states (without calling Claude): no freeze, no panic.
     #[test]
     fn panel_renders_in_every_state() {
         let (done, wait) = mpsc::channel();
@@ -695,7 +695,7 @@ mod tests {
                     done: true,
                     ..Default::default()
                 }),
-                // Modification en cours d'écriture, puis terminée (dont une introuvable).
+                // Edit being written, then finished (including one not found).
                 Some(Reply {
                     text: "Je corrige.\n<modif>\n<avant>\ntex".into(),
                     ..Default::default()
@@ -732,13 +732,13 @@ mod tests {
             .expect("le panneau Ask Jovian s'est figé");
     }
 
-    /// Une réponse trop large (tableau de 8 colonnes, longue ligne de code) ne fait ni
-    /// grandir le panneau ni sortir du texte de la bulle.
+    /// A reply that is too wide (8-column table, long line of code) neither makes the
+    /// panel grow nor pushes text out of the bubble.
     #[test]
     fn wide_reply_stays_inside_panel() {
         use eframe::egui::{Panel, Pos2, Shape};
 
-        // Tableau, longue ligne de code, et carte de modification aux longues lignes.
+        // Table, long line of code, and an edit card with long lines.
         let long_line = "Soit l'équation **ax² + bx + c = 0** (avec a ≠ 0) qui a deux racines";
         let wide = format!(
             "| {} |\n|{}\n| {} |\n\n```\n{}\n```\n\
@@ -752,7 +752,7 @@ mod tests {
         let ctx = Context::default();
         ctx.set_fonts(super::super::fonts::definitions());
         let mut panel = AskPanel::default();
-        // Longue question : elle doit passer à la ligne dans sa bulle.
+        // Long question: it must wrap inside its bubble.
         panel.ask.exchanges.push(Exchange::new(
             "Fais-moi un résumé de la théorie de la formule de Viète dans ma note s'il te plaît, \
              avec un tableau et un exemple"
@@ -781,7 +781,7 @@ mod tests {
             });
             output.textures_delta.clear();
             assert_eq!(rect.width(), 300.0, "le panneau a grandi");
-            // Aucun texte visible ne sort du panneau, ni à droite ni à gauche.
+            // No visible text goes out of the panel, neither on the right nor on the left.
             for clipped in &output.shapes {
                 if let Shape::Text(text) = &clipped.shape {
                     let visible = text.visual_bounding_rect().intersect(clipped.clip_rect);
@@ -794,8 +794,8 @@ mod tests {
         }
     }
 
-    /// Une longue question tapée dans le champ ne sort pas du panneau par le bas : le
-    /// champ grandit, puis défile, et la conversation rétrécit pour lui laisser la place.
+    /// A long question typed in the field does not go out the bottom of the panel: the
+    /// field grows, then scrolls, and the conversation shrinks to make room for it.
     #[test]
     fn long_question_stays_inside_panel() {
         use eframe::egui::{Panel, Pos2, Shape};
@@ -837,8 +837,8 @@ mod tests {
         assert!(field.height() > 60.0, "le champ n'a pas grandi : {field:?}");
     }
 
-    /// Une réponse terminée modifie la note, « Annuler » la remet comme avant ; une
-    /// réponse interrompue ne change rien.
+    /// A finished reply edits the note, "Undo" restores it; an interrupted
+    /// reply changes nothing.
     #[test]
     fn reply_edits_note_and_undo_restores_it() {
         let ctx = Context::default();
@@ -869,14 +869,14 @@ mod tests {
         let mut output = ctx.run_ui(RawInput::default(), |ui| panel.show(ui, &mut note, None));
         output.textures_delta.clear();
         assert_eq!(note, "# Courses\n- lait\n- pommes");
-        // Appliqué une seule fois, même si le panneau est redessiné.
+        // Applied only once, even if the panel is redrawn.
         let mut output = ctx.run_ui(RawInput::default(), |ui| panel.show(ui, &mut note, None));
         output.textures_delta.clear();
         assert_eq!(note, "# Courses\n- lait\n- pommes");
 
         assert!(panel.ask.exchanges[0].edit.before.is_none());
 
-        // Plus d'annulation possible si la note a changé depuis.
+        // No more undo possible if the note has changed since.
         let edit = &mut panel.ask.exchanges[1].edit;
         note.push('!');
         edit.undo(&mut note);

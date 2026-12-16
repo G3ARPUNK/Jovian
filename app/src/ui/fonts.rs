@@ -1,11 +1,11 @@
-//! Polices embarquées dans le binaire (identiques sur macOS, Windows et Linux) :
-//! - **Nunito** (texte et interface) : ronde et douce, mais très lisible ;
+//! Fonts embedded in the binary (identical on macOS, Windows and Linux):
+//! - **Nunito** (text and interface): round and soft, yet very readable;
 //! - **JetBrains Mono** (code).
 //!
-//! Ce sont des polices variables : un seul fichier contient toutes les graisses. egui ne
-//! gère pas les graisses, donc chaque graisse utilisée est enregistrée comme une famille
-//! nommée, avec l'axe `wght` fixé par `FontTweak::coords`.
-//! Licences : `app/assets/fonts/OFL-*.txt` (SIL Open Font License).
+//! These are variable fonts: a single file holds every weight. egui does not
+//! handle weights, so each weight used is registered as a named family, with
+//! the `wght` axis fixed by `FontTweak::coords`.
+//! Licenses: `app/assets/fonts/OFL-*.txt` (SIL Open Font License).
 
 use eframe::egui::{
     FontData, FontDefinitions, FontFamily, FontTweak, epaint::text::VariationCoords,
@@ -21,7 +21,7 @@ const BOLD_ITALIC: &str = "bold-italic";
 const HEAVY: &str = "heavy";
 const ICONS_FILL: &str = "icons-fill";
 
-/// Graisses (axe `wght`, de 200 à 1000 pour Nunito).
+/// Weights (`wght` axis, from 200 to 1000 for Nunito).
 const W_REGULAR: f32 = 500.0;
 const W_BOLD: f32 = 800.0;
 const W_HEAVY: f32 = 900.0;
@@ -35,11 +35,11 @@ pub fn italic() -> FontFamily {
 pub fn bold_italic() -> FontFamily {
     FontFamily::Name(BOLD_ITALIC.into())
 }
-/// Très gras, pour les grands titres.
+/// Extra bold, for large headings.
 pub fn heavy() -> FontFamily {
     FontFamily::Name(HEAVY.into())
 }
-/// Icônes Phosphor en version pleine (boutons actifs).
+/// Phosphor icons, filled variant (active buttons).
 pub fn icons_fill() -> FontFamily {
     FontFamily::Name(ICONS_FILL.into())
 }
@@ -53,7 +53,7 @@ fn weighted(bytes: &'static [u8], weight: f32) -> FontData {
 
 pub fn definitions() -> FontDefinitions {
     let mut fonts = FontDefinitions::default();
-    // Polices d'egui en secours (emoji, symboles absents de Nunito).
+    // egui's fonts as a fallback (emoji, symbols missing from Nunito).
     let fallback = fonts.families[&FontFamily::Proportional].clone();
 
     let faces = [
@@ -90,7 +90,7 @@ pub fn definitions() -> FontDefinitions {
         .or_default()
         .insert(0, "jetbrains-mono".into());
 
-    // Icônes : la variante normale sert de secours au texte, la pleine a sa propre famille.
+    // Icons: the regular variant is the text fallback, the filled one has its own family.
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     egui_phosphor::add_font_bytes_as_family(
         &mut fonts,
@@ -105,13 +105,13 @@ mod tests {
     use super::*;
     use eframe::egui::{Color32, Context, FontId, RawInput};
 
-    /// L'axe `wght` est bien appliqué : le gras est plus large que le normal.
+    /// The `wght` axis is applied: bold is wider than regular.
     #[test]
     fn weights_are_applied() {
         let ctx = Context::default();
         ctx.set_fonts(definitions());
         let mut widths = (0.0, 0.0);
-        // Les polices ne sont chargées qu'au début de la passe suivante.
+        // Fonts are only loaded at the start of the next pass.
         for _ in 0..2 {
             let mut output = ctx.run_ui(RawInput::default(), |ui| {
                 widths = ui.fonts_mut(|f| {
@@ -127,7 +127,7 @@ mod tests {
                     (width(FontFamily::Proportional), width(bold()))
                 });
             });
-            // Pas de rendu dans un test : on jette les textures préparées.
+            // No rendering in a test: discard the prepared textures.
             output.textures_delta.clear();
         }
         assert!(widths.1 > widths.0 * 1.03, "{widths:?}");
