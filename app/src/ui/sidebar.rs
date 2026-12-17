@@ -40,9 +40,7 @@ pub struct SidebarOutput {
 
 /// Whether `note` matches the search `query` (already lowercase): in its title or its text.
 pub fn matches(note: &crate::notes::NoteEntry, query: &str) -> bool {
-    query.is_empty()
-        || note.title.to_lowercase().contains(query)
-        || note.body.to_lowercase().contains(query)
+    query.is_empty() || note.search.contains(query)
 }
 
 /// Draws the search field and the list. `search` filters the notes; Escape in the
@@ -150,11 +148,7 @@ mod tests {
 
     #[test]
     fn search_matches_title_and_text() {
-        let note = NoteEntry {
-            path: PathBuf::from("/tmp/a.md"),
-            title: "Courses".into(),
-            body: "# Courses\nPommes et Café".into(),
-        };
+        let note = NoteEntry::new(PathBuf::from("/tmp/a.md"), "# Courses\nPommes et Café");
         assert!(matches(&note, ""));
         assert!(matches(&note, "cours"));
         assert!(matches(&note, "café"));
@@ -166,11 +160,10 @@ mod tests {
     fn rename_field_commits_on_enter_and_cancels_on_escape() {
         let ctx = Context::default();
         ctx.set_fonts(super::super::fonts::definitions());
-        let notes = [NoteEntry {
-            path: PathBuf::from("/tmp/vieux.md"),
-            title: "Vieux".into(),
-            body: "# Vieux\ncontenu".into(),
-        }];
+        let notes = [NoteEntry::new(
+            PathBuf::from("/tmp/vieux.md"),
+            "# Vieux\ncontenu",
+        )];
         let key = |key| Event::Key {
             key,
             physical_key: None,

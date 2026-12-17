@@ -2,11 +2,12 @@
 //! count, previous / next and close. Matches are found by `crate::find`.
 
 use eframe::egui::{
-    self, Align2, CornerRadius, Frame, Id, Key, Margin, Order, Pos2, RichText, Stroke, TextEdit,
+    self, Align2, CornerRadius, Frame, Id, Key, Margin, Order, Pos2, RichText, Stroke,
 };
 use egui_phosphor::regular as icons;
 
 use super::theme::{self, radius};
+use super::widgets;
 
 /// What the bar asks the editor to do.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -63,20 +64,7 @@ impl FindBar {
                     .inner_margin(Margin::symmetric(12, 6))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.label(
-                                RichText::new(icons::MAGNIFYING_GLASS)
-                                    .size(17.0)
-                                    .color(theme::TEXT_FAINT),
-                            );
-                            let field = ui.add(
-                                TextEdit::singleline(&mut self.query)
-                                    .frame(Frame::NONE)
-                                    .text_color(theme::TEXT)
-                                    .hint_text(
-                                        RichText::new("Rechercher…").color(theme::TEXT_FAINT),
-                                    )
-                                    .desired_width(180.0),
-                            );
+                            let field = widgets::search_input(ui, &mut self.query, 180.0);
                             if std::mem::take(&mut self.focus) {
                                 field.request_focus();
                             }

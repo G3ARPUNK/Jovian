@@ -7,6 +7,7 @@
 use std::ops::Range;
 use std::sync::Arc;
 
+use eframe::egui::text_selection::text_cursor_state::byte_index_from_char_index;
 use eframe::egui::{
     self, Color32, CornerRadius, FontFamily, FontId, Frame, Galley, Label, Margin, Pos2, Rect,
     ScrollArea, Stroke, StrokeKind, TextFormat, Vec2, text::LayoutJob,
@@ -36,20 +37,16 @@ fn show_scaled(ui: &mut egui::Ui, text: &str, scale: f32) {
     r.flush();
 }
 
-fn heading_font(level: HeadingLevel) -> FontId {
-    theme::heading_font(level as u8)
-}
-
 struct Renderer<'a> {
     ui: &'a mut egui::Ui,
     job: LayoutJob,
     strong: u32,
     emphasis: u32,
     strike: u32,
-    link: u32,
     /// Links of the current block: span (in bytes in `job`) and address.
     links: Vec<(Range<usize>, String)>,
-    /// Links opened but not yet closed: start of the span and address.
+    /// Links opened but not yet closed (inside a link when not empty): start of the
+    /// span and address.
     open_links: Vec<(usize, String)>,
     quote: u32,
     heading: Option<HeadingLevel>,
@@ -82,7 +79,6 @@ impl<'a> Renderer<'a> {
             strong: 0,
             emphasis: 0,
             strike: 0,
-            link: 0,
             links: Vec::new(),
             open_links: Vec::new(),
             quote: 0,
@@ -104,14 +100,15 @@ impl<'a> Renderer<'a> {
 
         let mut font_id = match (code, self.heading, bold, italic) {
             (true, ..) => FontId::new(CODE_SIZE, FontFamily::Monospace),
-            (false, Some(level), ..) => heading_font(level),
+            (false, Some(level), ..) => theme::heading_font(level as u8),
             (false, None, true, true) => FontId::new(BODY_SIZE, fonts::bold_italic()),
             (false, None, true, false) => FontId::new(BODY_SIZE, fonts::bold()),
             (false, None, false, true) => FontId::new(BODY_SIZE, fonts::italic()),
             (false, None, false, false) => FontId::new(BODY_SIZE, FontFamily::Proportional),
         };
         font_id.size *= self.scale;
-        let color = if self.link > 0 {
+        let link = !self.open_links.is_empty();
+        let color = if link {
             theme::LINK
         } else if code {
             theme::CODE_TEXT
@@ -135,7 +132,7 @@ impl<'a> Renderer<'a> {
             } else {
                 Stroke::NONE
             },
-            underline: if self.link > 0 {
+            underline: if link {
                 Stroke::new(1.0, theme::LINK)
             } else {
                 Stroke::NONE
@@ -207,7 +204,6 @@ impl<'a> Renderer<'a> {
             Tag::Emphasis => self.emphasis += 1,
             Tag::Strikethrough => self.strike += 1,
             Tag::Link { dest_url, .. } => {
-                self.link += 1;
                 self.open_links
                     .push((self.job.text.len(), dest_url.into_string()));
             }
@@ -270,7 +266,6 @@ impl<'a> Renderer<'a> {
             TagEnd::Emphasis => self.emphasis = self.emphasis.saturating_sub(1),
             TagEnd::Strikethrough => self.strike = self.strike.saturating_sub(1),
             TagEnd::Link => {
-                self.link = self.link.saturating_sub(1);
                 if let Some((start, url)) = self.open_links.pop() {
                     let end = self.job.text.len();
                     if let Some(url) = crate::browser::target(&url)
@@ -587,11 +582,7 @@ fn link_at<'a>(galley: &Galley, rel: Vec2, links: &'a [(Range<usize>, String)]) 
         return None;
     }
     let chars = galley.cursor_from_pos(rel).index;
-    let byte = galley
-        .text()
-        .char_indices()
-        .nth(chars.0)
-        .map_or(galley.text().len(), |(i, _)| i);
+    let byte = byte_index_from_char_index(galley.text(), chars).0;
     links
         .iter()
         .find(|(range, _)| range.start <= byte && byte <= range.end)

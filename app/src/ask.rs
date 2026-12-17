@@ -16,6 +16,9 @@ use std::sync::{Arc, Mutex};
 
 use eframe::egui;
 
+/// Where to get Claude Code (help card, error message).
+pub const INSTALL_URL: &str = "https://claude.com/claude-code";
+
 /// Model used. `None`: the default one chosen in Claude Code (`/model`).
 /// E.g. `Some("haiku")` for faster replies.
 const MODEL: Option<&str> = Some("sonnet"); // or "haiku", "opus"
@@ -65,15 +68,19 @@ pub struct Reply {
 pub struct Exchange {
     pub question: String,
     pub reply: Arc<Mutex<Reply>>,
+    /// Document the question was about (see `JovianApp::doc`): the edits are only
+    /// applied if it is still the open one.
+    pub doc: u64,
     /// Note edits contained in the reply (see `crate::note_edit`).
     pub edit: EditState,
 }
 
 impl Exchange {
-    pub fn new(question: String, reply: Arc<Mutex<Reply>>) -> Self {
+    pub fn new(question: String, reply: Arc<Mutex<Reply>>, doc: u64) -> Self {
         Self {
             question,
             reply,
+            doc,
             edit: EditState::default(),
         }
     }
@@ -126,8 +133,15 @@ impl Ask {
             .is_some_and(|e| !e.reply.lock().is_ok_and(|r| r.done))
     }
 
-    /// Asks `question` about the note `note` (heading `title`).
-    pub fn send(&mut self, question: String, note: &str, title: Option<&str>, ctx: &egui::Context) {
+    /// Asks `question` about the note `note` (heading `title`), open as document `doc`.
+    pub fn send(
+        &mut self,
+        question: String,
+        note: &str,
+        title: Option<&str>,
+        doc: u64,
+        ctx: &egui::Context,
+    ) {
         let history: Vec<(String, String)> = self
             .exchanges
             .iter()
@@ -139,7 +153,8 @@ impl Ask {
             .collect();
         let prompt = build_prompt(note, title, &history, &question);
         let reply = Arc::new(Mutex::new(Reply::default()));
-        self.exchanges.push(Exchange::new(question, reply.clone()));
+        self.exchanges
+            .push(Exchange::new(question, reply.clone(), doc));
 
         let child = Arc::new(Mutex::new(None));
         self.child = Some(child.clone());
@@ -194,10 +209,12 @@ fn run(
     slot: &Mutex<Option<Child>>,
     ctx: &egui::Context,
 ) -> Result<(), String> {
-    let exe = find_claude().ok_or(
-        "Claude Code est introuvable. Installe-le (https://claude.com/claude-code), \
-         puis connecte-toi en lançant `claude` une fois dans un terminal.",
-    )?;
+    let exe = find_claude().ok_or_else(|| {
+        format!(
+            "Claude Code est introuvable. Installe-le ({INSTALL_URL}), \
+             puis connecte-toi en lançant `claude` une fois dans un terminal."
+        )
+    })?;
     let mut cmd = Command::new(exe);
     cmd.args([
         "-p",
@@ -230,12 +247,13 @@ fn run(
     let mut stdin = child.stdin.take().ok_or("pas d'entrée")?;
     let stdout = child.stdout.take().ok_or("pas de sortie")?;
     let mut stderr = child.stderr.take().ok_or("pas de sortie d'erreur")?;
-    // Stop requested even before starting.
-    if reply.lock().is_ok_and(|r| r.stopped) {
-        let _ = child.kill();
-    }
-    // Keep the process reachable for "Stop".
+    // Keep the process reachable for "Stop". `stop` sets `stopped` before taking the
+    // slot lock: checking it under that lock means a Stop clicked during startup is
+    // never missed (either it finds the child here, or we see `stopped`).
     if let Ok(mut s) = slot.lock() {
+        if reply.lock().is_ok_and(|r| r.stopped) {
+            let _ = child.kill();
+        }
         *s = Some(child);
     }
     // The input is written in a thread: a very long note could otherwise block.
@@ -244,15 +262,24 @@ fn run(
         let _ = stdin.write_all(prompt.as_bytes());
     });
     let stderr_reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = stderr.read_to_string(&mut s);
-        s
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        String::from_utf8_lossy(&bytes).into_owned()
     });
 
     let mut final_error = None;
-    for line in BufReader::new(stdout).lines() {
-        let Ok(line) = line else { break };
-        match parse_line(&line) {
+    for line in BufReader::new(stdout).split(b'\n') {
+        let Ok(line) = line else {
+            // Unreadable output: end the process, otherwise it could block writing to a
+            // pipe nobody reads, and `wait` below would never return.
+            if let Ok(mut s) = slot.lock()
+                && let Some(child) = s.as_mut()
+            {
+                let _ = child.kill();
+            }
+            break;
+        };
+        match parse_line(&String::from_utf8_lossy(&line)) {
             Some(Chunk::Text(t)) => {
                 if let Ok(mut r) = reply.lock() {
                     r.text.push_str(&t);
@@ -301,14 +328,9 @@ pub const LOGIN_HELP: &str =
 /// Turns Claude Code's sign-in errors into a clear instruction; other errors are kept.
 fn explain(error: String) -> String {
     let lower = error.to_lowercase();
-    let signed_out = [
-        "/login",
-        "not logged in",
-        "invalid api key",
-        "please run /login",
-    ]
-    .iter()
-    .any(|hint| lower.contains(hint));
+    let signed_out = ["/login", "not logged in", "invalid api key"]
+        .iter()
+        .any(|hint| lower.contains(hint));
     if signed_out {
         LOGIN_HELP.to_owned()
     } else {
@@ -348,7 +370,7 @@ fn find_claude() -> Option<PathBuf> {
 }
 
 /// Text sent to Claude: the note, the previous exchanges, then the question.
-pub fn build_prompt(
+fn build_prompt(
     note: &str,
     title: Option<&str>,
     history: &[(String, String)],
@@ -456,6 +478,7 @@ mod tests {
             "Quel est le titre de ma note ? Réponds juste par le titre.".into(),
             "# Planète verte\nNotes sur Jovian.",
             Some("Planète verte"),
+            0,
             &ctx,
         );
         let start = std::time::Instant::now();
@@ -481,6 +504,7 @@ mod tests {
             "Remplace le pain par des pommes dans ma note.".into(),
             &note,
             Some("Courses"),
+            0,
             &ctx,
         );
         let start = std::time::Instant::now();

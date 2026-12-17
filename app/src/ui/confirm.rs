@@ -1,7 +1,9 @@
 //! Confirmation window shown before unsaved changes would be lost (opening another
 //! note or file, new note, closing the app).
 
-use eframe::egui::{self, Align, CornerRadius, Frame, Id, Key, Layout, Margin, Modal, RichText};
+use eframe::egui::{
+    self, Align, CornerRadius, Frame, Id, Key, Layout, Margin, Modal, Modifiers, RichText,
+};
 use egui_phosphor::regular as icons;
 
 use super::theme::{self, radius};
@@ -57,7 +59,9 @@ pub fn show(ctx: &egui::Context, name: &str) -> Option<Choice> {
                         .strong(),
                 )
                 .fill(theme::ACCENT);
-                if ui.add(save).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                // Enter is consumed: it must not also reach the editor afterwards.
+                let enter = ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter));
+                if ui.add(save).clicked() || enter {
                     choice = Some(Choice::Save);
                 }
                 if ui.button("Ne pas enregistrer").clicked() {
@@ -76,7 +80,7 @@ pub fn show(ctx: &egui::Context, name: &str) -> Option<Choice> {
 
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{Context, Event, Modifiers, RawInput};
+    use eframe::egui::{Context, Event, RawInput, TextEdit};
 
     use super::*;
 
@@ -110,5 +114,30 @@ mod tests {
         assert_eq!(pass(vec![]), None);
         assert_eq!(pass(vec![press(Key::Enter)]), Some(Choice::Save));
         assert_eq!(pass(vec![press(Key::Escape)]), Some(Choice::Cancel));
+    }
+
+    /// The Enter that saves does not also insert a line break in the editor.
+    #[test]
+    fn enter_does_not_reach_the_editor() {
+        let ctx = Context::default();
+        ctx.set_fonts(super::super::fonts::definitions());
+        let mut text = String::from("note");
+        let mut choice = None;
+        for events in [vec![], vec![press(Key::Enter)]] {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    choice = show(ui.ctx(), "Ma note");
+                    let editor = TextEdit::multiline(&mut text).id(Id::unique("ed")).show(ui);
+                    editor.response.response.request_focus();
+                },
+            );
+            output.textures_delta.clear();
+        }
+        assert_eq!(choice, Some(Choice::Save));
+        assert_eq!(text, "note");
     }
 }

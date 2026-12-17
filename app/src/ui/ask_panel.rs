@@ -20,6 +20,8 @@ const INPUT_HEIGHT: f32 = 92.0;
 const INPUT_MAX_TEXT: f32 = 160.0;
 /// Maximum lines shown on each side of an edit card.
 const EDIT_PREVIEW_LINES: usize = 6;
+/// Result of an edit whose reply ended after another note was opened.
+const OTHER_NOTE: &str = "Une autre note est ouverte : rien n'a changé.";
 
 /// What Jovian is doing: the screen animates differently.
 #[derive(Clone, Copy, PartialEq)]
@@ -44,18 +46,13 @@ pub struct AskPanel {
 }
 
 impl AskPanel {
-    /// Draws the panel. `note` and `title`: the open note, sent with the question.
-    /// Jovian can edit `note` (`<modif>` blocks in its replies, see `note_edit`).
-    pub fn show(&mut self, ui: &mut egui::Ui, note: &mut String, title: Option<&str>) {
-        self.apply_edits(note);
-        let activity = match self.ask.exchanges.last() {
-            Some(e) if self.ask.busy() => {
-                if e.reply.lock().is_ok_and(|r| r.text.is_empty()) {
-                    Activity::Listening
-                } else {
-                    Activity::Speaking
-                }
-            }
+    /// Draws the panel. `note`: the open note (document `doc`), sent with the
+    /// question. "Undo" under a reply edits `note`; the edits themselves are applied
+    /// by `apply_edits`.
+    pub fn show(&mut self, ui: &mut egui::Ui, note: &mut String, doc: u64) {
+        let activity = match self.ask.exchanges.last().and_then(|e| e.reply.lock().ok()) {
+            Some(r) if !r.done && r.text.is_empty() => Activity::Listening,
+            Some(r) if !r.done => Activity::Speaking,
             _ => Activity::Idle,
         };
 
@@ -87,12 +84,13 @@ impl AskPanel {
 
         // Input.
         ui.add_space(6.0);
-        self.input_row(ui, note, title);
+        self.input_row(ui, note, doc);
     }
 
-    /// Applies to `note` the edits of the replies that just finished.
-    /// A stopped or failed reply changes nothing.
-    fn apply_edits(&mut self, note: &mut String) {
+    /// Applies to `note` (open as document `doc`) the edits of the replies that just
+    /// finished. Called every frame, even with the panel closed. A stopped or failed
+    /// reply changes nothing, nor does one about a note that is no longer open.
+    pub fn apply_edits(&mut self, note: &mut String, doc: u64) {
         for exchange in &mut self.ask.exchanges {
             if exchange.edit.processed {
                 continue;
@@ -105,6 +103,10 @@ impl AskPanel {
             let edit = &mut exchange.edit;
             edit.processed = true;
             if ops.is_empty() {
+                continue;
+            }
+            if exchange.doc != doc {
+                edit.results = vec![Err(OTHER_NOTE.to_owned()); ops.len()];
                 continue;
             }
             let before = note.clone();
@@ -146,7 +148,12 @@ impl AskPanel {
         let time = ui.input(|i| i.time);
         for (i, exchange) in self.ask.exchanges.iter_mut().enumerate() {
             question_bubble(ui, &exchange.question);
-            let reply = exchange.reply.lock().map(|r| r.clone()).unwrap_or_default();
+            // Drawn under the lock (no copy of the reply every frame): the reading
+            // thread only takes it briefly to append text.
+            let reply = exchange
+                .reply
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             answer_bubble(ui, i, &reply, &mut exchange.edit, note, time);
         }
         ui.horizontal(|ui| {
@@ -169,7 +176,7 @@ impl AskPanel {
         });
     }
 
-    fn input_row(&mut self, ui: &mut egui::Ui, note: &str, title: Option<&str>) {
+    fn input_row(&mut self, ui: &mut egui::Ui, note: &str, doc: u64) {
         let id = ui.scope_id().with("ask-input");
         // Enter sends, Shift+Enter inserts a line break. The key is removed before the
         // field sees it (otherwise it would insert a line break).
@@ -247,7 +254,9 @@ impl AskPanel {
 
         if send && !busy && !self.input.trim().is_empty() {
             let question = std::mem::take(&mut self.input).trim().to_owned();
-            self.ask.send(question, note, title, ui.ctx());
+            let title = crate::notes::first_heading(note);
+            self.ask
+                .send(question, note, title.as_deref(), doc, ui.ctx());
         }
     }
 }
@@ -318,12 +327,11 @@ fn answer_bubble(
                             edits += 1;
                         }
                         Segment::Pending => {
-                            let n = (time * 3.0) as usize % 4;
                             ui.label(
                                 RichText::new(format!(
                                     "{}  Jovian écrit dans la note{}",
                                     icons::PENCIL_SIMPLE,
-                                    ".".repeat(n)
+                                    dots(time)
                                 ))
                                 .size(14.0)
                                 .color(theme::ACCENT),
@@ -334,9 +342,8 @@ fn answer_bubble(
                 undo_row(ui, edit, note);
             } else if !reply.done {
                 // Dots that blink while waiting for the first word.
-                let n = (time * 3.0) as usize % 4;
                 ui.label(
-                    RichText::new(format!("Réception du signal{}", ".".repeat(n)))
+                    RichText::new(format!("Réception du signal{}", dots(time)))
                         .size(14.5)
                         .color(theme::TEXT_DIM),
                 );
@@ -355,6 +362,11 @@ fn answer_bubble(
                 );
             }
         });
+}
+
+/// From zero to three dots, changing three times per second ("Jovian écrit…").
+fn dots(time: f64) -> String {
+    ".".repeat((time * 3.0) as usize % 4)
 }
 
 /// An edit's card: its kind, then the removed lines (red) and added lines
@@ -462,7 +474,6 @@ fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
 /// Card shown when Claude Code cannot be found: how to install it and sign in.
 /// Returns `true` when "Réessayer" is clicked.
 fn setup_help(ui: &mut egui::Ui) -> bool {
-    const INSTALL_URL: &str = "https://claude.com/claude-code";
     let mut retry = false;
     Frame::new()
         .fill(theme::CARD)
@@ -497,10 +508,12 @@ fn setup_help(ui: &mut egui::Ui) -> bool {
                 ui.add(egui::Label::new(RichText::new(*step).size(14.0).color(theme::TEXT)).wrap());
                 if i == 0 {
                     let link = ui.add(egui::Link::new(
-                        RichText::new(INSTALL_URL).size(14.0).color(theme::LINK),
+                        RichText::new(ask::INSTALL_URL)
+                            .size(14.0)
+                            .color(theme::LINK),
                     ));
                     if link.clicked() {
-                        crate::browser::open(INSTALL_URL.to_owned());
+                        crate::browser::open(ask::INSTALL_URL.to_owned());
                     }
                 }
             }
@@ -564,7 +577,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     } else {
         1.0
     };
-    let tint = Color32::from_rgb(190, 255, 175).gamma_multiply(dim);
+    let tint = theme::SCREEN_TINT.gamma_multiply(dim);
     painter.add(Shape::Rect(
         RectShape::filled(screen, inner, tint).with_texture(texture.id(), uv),
     ));
@@ -594,11 +607,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     let roll = (t * 12.0) % 3.0;
     let mut y = screen.top() + roll;
     while y < screen.bottom() {
-        clip.hline(
-            screen.x_range(),
-            y,
-            Stroke::new(1.0, Color32::from_black_alpha(45)),
-        );
+        clip.hline(screen.x_range(), y, Stroke::new(1.0, theme::SCAN_LINE));
         y += 3.0;
     }
 
@@ -617,7 +626,7 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
 
     // Vignetting: darkened edges.
     let edge = sh * 0.22;
-    let black = Color32::BLACK;
+    let black = theme::VIGNETTE;
     widgets::fade_rect(
         &clip,
         Rect::from_min_size(screen.min, Vec2::new(sw, edge)),
@@ -725,8 +734,11 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
         );
     }
 
-    // The screen moves constantly: 30 frames per second are enough.
-    ctx.request_repaint_after(std::time::Duration::from_millis(1000 / motion::AMBIENT_FPS));
+    // The screen moves constantly: 30 frames per second are enough. Like the vapour,
+    // it freezes while the window is in the background.
+    if ctx.input(|i| i.focused) {
+        ctx.request_repaint_after(motion::AMBIENT_FRAME);
+    }
 }
 
 #[cfg(test)]
@@ -780,12 +792,14 @@ mod tests {
                     panel.ask.exchanges.push(Exchange::new(
                         "Que penses-tu de ma note ?".into(),
                         Arc::new(Mutex::new(reply)),
+                        0,
                     ));
                 }
                 let mut note = String::from("# Note\ntexte");
                 for _ in 0..3 {
                     let mut output = ctx.run_ui(RawInput::default(), |ui| {
-                        panel.show(ui, &mut note, Some("Note"));
+                        panel.apply_edits(&mut note, 0);
+                        panel.show(ui, &mut note, 0);
                     });
                     output.textures_delta.clear();
                 }
@@ -826,6 +840,7 @@ mod tests {
                 done: true,
                 ..Default::default()
             })),
+            0,
         ));
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1200.0, 800.0));
         for _ in 0..4 {
@@ -839,7 +854,7 @@ mod tests {
                     .resizable(true)
                     .default_size(300.0)
                     .size_range(280.0..=560.0)
-                    .show(ui, |ui| panel.show(ui, &mut String::new(), None))
+                    .show(ui, |ui| panel.show(ui, &mut String::new(), 0))
                     .response
                     .rect;
             });
@@ -880,7 +895,7 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| {
                 Panel::right("ask")
                     .default_size(300.0)
-                    .show(ui, |ui| panel.show(ui, &mut String::new(), None));
+                    .show(ui, |ui| panel.show(ui, &mut String::new(), 0));
             });
             output.textures_delta.clear();
             field = Rect::NOTHING;
@@ -922,6 +937,7 @@ mod tests {
         panel.ask.exchanges.push(Exchange::new(
             "Arrête-toi".into(),
             reply("<reecrire>tout effacé</reecrire>", true),
+            0,
         ));
         panel.ask.exchanges.push(Exchange::new(
             "Remplace le pain".into(),
@@ -929,12 +945,19 @@ mod tests {
                 "Voilà.\n<modif><avant>- pain</avant><apres>- pommes</apres></modif>",
                 false,
             ),
+            0,
         ));
-        let mut output = ctx.run_ui(RawInput::default(), |ui| panel.show(ui, &mut note, None));
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            panel.apply_edits(&mut note, 0);
+            panel.show(ui, &mut note, 0);
+        });
         output.textures_delta.clear();
         assert_eq!(note, "# Courses\n- lait\n- pommes");
         // Applied only once, even if the panel is redrawn.
-        let mut output = ctx.run_ui(RawInput::default(), |ui| panel.show(ui, &mut note, None));
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            panel.apply_edits(&mut note, 0);
+            panel.show(ui, &mut note, 0);
+        });
         output.textures_delta.clear();
         assert_eq!(note, "# Courses\n- lait\n- pommes");
 
@@ -949,5 +972,26 @@ mod tests {
         edit.undo(&mut note);
         assert_eq!(note, original);
         assert!(edit.undone);
+    }
+
+    /// A reply that ends after another note was opened does not touch the new one.
+    #[test]
+    fn edits_meant_for_another_note_are_not_applied() {
+        let mut panel = AskPanel::default();
+        panel.ask.exchanges.push(Exchange::new(
+            "Réécris ma note".into(),
+            Arc::new(Mutex::new(Reply {
+                text: "<reecrire>note A réécrite</reecrire>".into(),
+                done: true,
+                ..Default::default()
+            })),
+            1,
+        ));
+        let mut note_b = String::from("# Note B");
+        panel.apply_edits(&mut note_b, 2);
+        assert_eq!(note_b, "# Note B");
+        let edit = &panel.ask.exchanges[0].edit;
+        assert!(edit.processed && edit.before.is_none());
+        assert!(edit.results.iter().all(Result::is_err));
     }
 }

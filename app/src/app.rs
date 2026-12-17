@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 
 use eframe::egui::{
@@ -6,7 +6,8 @@ use eframe::egui::{
     Modifiers, Order, Panel, PointerButton, Rect, RichText, ScrollArea, Stroke, TextEdit,
     TextStyle, Vec2, ViewportCommand,
     text::{CCursor, CCursorRange, LayoutJob, TextFormat},
-    text_edit::TextEditOutput,
+    text_edit::{TextEditOutput, TextEditState},
+    text_selection::text_cursor_state::byte_index_from_char_index,
 };
 use egui_phosphor::regular as icons;
 
@@ -42,6 +43,9 @@ pub struct JovianApp {
     ask_open: bool,
     ask: AskPanel,
     notes: Vec<NoteEntry>,
+    /// The notes folder changed (or was never read): list it again before the
+    /// panel shows it. Reading every note is only done when it is needed.
+    notes_stale: bool,
     status: Option<String>,
     /// Last message shown, kept while the bubble fades out.
     toast_text: String,
@@ -72,6 +76,16 @@ pub struct JovianApp {
     find_scroll: bool,
     /// Match to select in the editor on the next frame (when the bar closes).
     select: Option<Range<usize>>,
+    /// ⌘F matches, recomputed only when the text or the query changes.
+    find_cache: find::Cache,
+    /// Identifies the open document: changes with every note or file opened and every
+    /// new note, so Jovian's edits only apply to the note they were asked about.
+    doc: u64,
+    /// The text was replaced from outside the editor (another note…): forget its undo
+    /// history on the next frame, otherwise ⌘Z would bring back the previous note.
+    reset_undo: bool,
+    /// Widget that had the keyboard focus when the confirmation window opened.
+    confirm_focus: Option<Id>,
     #[cfg(target_os = "macos")]
     _menu: Option<muda::Menu>,
 }
@@ -90,7 +104,8 @@ impl JovianApp {
             sidebar_open: false,
             ask_open: false,
             ask: AskPanel::default(),
-            notes: notes::list(),
+            notes: Vec::new(),
+            notes_stale: true,
             toast_text: status.clone().unwrap_or_default(),
             status,
             delete_failed: None,
@@ -107,6 +122,10 @@ impl JovianApp {
             find: FindBar::default(),
             find_scroll: false,
             select: None,
+            find_cache: find::Cache::default(),
+            doc: 0,
+            reset_undo: false,
+            confirm_focus: None,
             #[cfg(target_os = "macos")]
             _menu: crate::menu::install(&cc.egui_ctx),
         }
@@ -134,8 +153,8 @@ impl JovianApp {
             return;
         };
         let chars = range.as_sorted_char_range();
-        let mut selection =
-            byte_offset(&self.text, chars.start.0)..byte_offset(&self.text, chars.end.0);
+        let mut selection = byte_index_from_char_index(&self.text, chars.start).0
+            ..byte_index_from_char_index(&self.text, chars.end).0;
         let text = &mut self.text;
         let mut applied = false;
         let menu = response.context_menu(|ui| {
@@ -153,12 +172,7 @@ impl JovianApp {
         });
         if applied {
             // The text changed: reapply the selection in the editor.
-            let range = CCursorRange::two(
-                CCursor::new(char_offset(&self.text, selection.start)),
-                CCursor::new(char_offset(&self.text, selection.end)),
-            );
-            state.cursor.set_char_range(Some(range));
-            state.store(ui.ctx(), response.id);
+            let range = select_bytes(ui.ctx(), state, response.id, &self.text, selection);
             response.request_focus();
             self.last_selection = Some(range);
         }
@@ -178,7 +192,7 @@ impl JovianApp {
                 self.current_path = Some(path);
                 self.saved_text = self.text.clone();
                 self.status = None;
-                self.notes = notes::list();
+                self.notes_stale = true;
             }
             Err(e) => self.status = Some(format!("Erreur d'enregistrement : {e}")),
         }
@@ -209,6 +223,12 @@ impl JovianApp {
         if self.pending.is_none() {
             return;
         }
+        // egui's `Modal` leaves the keyboard focus to the editor behind it: take it away
+        // while the window is open, or typing (and Enter) would edit the note.
+        if let Some(id) = ctx.memory(|m| m.focused()) {
+            self.confirm_focus.get_or_insert(id);
+            ctx.memory_mut(|m| m.surrender_focus(id));
+        }
         let name = notes::first_heading(&self.text)
             .or_else(|| {
                 let path = self.current_path.as_deref()?;
@@ -221,6 +241,12 @@ impl JovianApp {
         let Some(action) = self.pending.take() else {
             return;
         };
+        if let Some(id) = self.confirm_focus.take() {
+            // The key that closed the window (Enter is consumed by `confirm::show`) must
+            // not reach the field that gets the focus back.
+            ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
         match choice {
             Choice::Save => {
                 self.save();
@@ -239,7 +265,14 @@ impl JovianApp {
         self.saved_text.clear();
         self.current_path = None;
         self.preview = false;
+        self.new_document();
+    }
+
+    /// The editor shows another document (note, file or new note).
+    fn new_document(&mut self) {
         self.view_changed = true;
+        self.doc += 1;
+        self.reset_undo = true;
     }
 
     /// Moves the note to the trash. If it was the open note, the editor starts over with an empty note.
@@ -247,7 +280,7 @@ impl JovianApp {
         match notes::trash(&path) {
             Ok(()) => {
                 self.delete_failed = None;
-                self.notes = notes::list();
+                self.notes_stale = true;
                 if self.current_path.as_ref() == Some(&path) {
                     self.new_note();
                 }
@@ -264,9 +297,9 @@ impl JovianApp {
     fn rename(&mut self, path: PathBuf, title: String) {
         let dirty = self.dirty();
         match notes::rename(&path, &title) {
-            Ok(new) => {
+            Ok((new, written)) => {
                 if self.current_path.as_ref() == Some(&path) {
-                    self.saved_text = notes::load(&new).unwrap_or_default();
+                    self.saved_text = written;
                     self.text = if dirty {
                         notes::set_heading(&self.text, title.trim())
                     } else {
@@ -274,7 +307,7 @@ impl JovianApp {
                     };
                     self.current_path = Some(new);
                 }
-                self.notes = notes::list();
+                self.notes_stale = true;
             }
             Err(e) => self.status = Some(format!("Impossible de renommer la note : {e}")),
         }
@@ -336,7 +369,7 @@ impl JovianApp {
                 self.text = text;
                 self.current_path = Some(path);
                 self.status = None;
-                self.view_changed = true;
+                self.new_document();
             }
             Err(e) => self.status = Some(format!("Impossible d'ouvrir le fichier : {e}")),
         }
@@ -446,7 +479,7 @@ impl eframe::App for JovianApp {
             Some(topbar::TopbarAction::ToggleSidebar) => {
                 self.sidebar_open = !self.sidebar_open;
                 if self.sidebar_open {
-                    self.notes = notes::list();
+                    self.notes_stale = true;
                     self.sidebar_opened_at = now;
                     self.search.focus = true;
                     self.ask_open = false;
@@ -475,70 +508,40 @@ impl eframe::App for JovianApp {
             None => {}
         }
 
+        // Jovian's finished replies edit the note, even with its panel closed.
+        self.ask.apply_edits(&mut self.text, self.doc);
         self.drop_files(&ctx);
         self.confirm(&ctx);
         self.toast(&ctx);
 
         // Notes panel: it slides in from the right.
+        if self.sidebar_open && std::mem::take(&mut self.notes_stale) {
+            self.notes = notes::list();
+        }
         let mut out = sidebar::SidebarOutput::default();
-        Panel::right("notes")
-            .resizable(true)
-            .default_size(320.0)
-            .size_range(200.0..=500.0)
-            .show_separator_line(false)
-            // Transparent panel: the tinted glass card floats above the vapour.
-            .frame(Frame::new().inner_margin(Margin {
-                left: 4,
-                right: 10,
-                top: 10,
-                bottom: 10,
-            }))
-            .show_collapsible(ui, &mut self.sidebar_open, |ui| {
-                Frame::new()
-                    .fill(theme::PANEL)
-                    .stroke(Stroke::new(1.0, theme::BORDER))
-                    .corner_radius(CornerRadius::same(theme::radius::XL))
-                    .shadow(theme::SHADOW_FLOAT)
-                    .inner_margin(Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_min_size(ui.available_size());
-                        out = sidebar::show(
-                            ui,
-                            &self.notes,
-                            self.current_path.as_deref(),
-                            self.delete_failed.as_deref(),
-                            self.sidebar_opened_at,
-                            &mut self.renaming,
-                            &mut self.search,
-                        );
-                    });
-            });
-        // Ask Jovian panel, in the same place.
-        Panel::right("ask")
-            .resizable(true)
-            .default_size(360.0)
-            .size_range(280.0..=560.0)
-            .show_separator_line(false)
-            .frame(Frame::new().inner_margin(Margin {
-                left: 4,
-                right: 10,
-                top: 10,
-                bottom: 10,
-            }))
-            .show_collapsible(ui, &mut self.ask_open, |ui| {
-                Frame::new()
-                    .fill(theme::PANEL)
-                    .stroke(Stroke::new(1.0, theme::BORDER))
-                    .corner_radius(CornerRadius::same(theme::radius::XL))
-                    .shadow(theme::SHADOW_FLOAT)
-                    .inner_margin(Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_min_size(ui.available_size());
-                        // Jovian can edit the note (in memory: saving is done with ⌘S).
-                        let title = notes::first_heading(&self.text);
-                        self.ask.show(ui, &mut self.text, title.as_deref());
-                    });
-            });
+        glass_panel(
+            ui,
+            "notes",
+            320.0,
+            200.0..=500.0,
+            &mut self.sidebar_open,
+            |ui| {
+                out = sidebar::show(
+                    ui,
+                    &self.notes,
+                    self.current_path.as_deref(),
+                    self.delete_failed.as_deref(),
+                    self.sidebar_opened_at,
+                    &mut self.renaming,
+                    &mut self.search,
+                );
+            },
+        );
+        // Ask Jovian panel, in the same place. Jovian can edit the note (in memory:
+        // saving is done with ⌘S).
+        glass_panel(ui, "ask", 360.0, 280.0..=560.0, &mut self.ask_open, |ui| {
+            self.ask.show(ui, &mut self.text, self.doc);
+        });
         if let Some((path, title)) = out.renamed {
             self.rename(path, title);
         }
@@ -563,7 +566,10 @@ impl eframe::App for JovianApp {
                 // ⌘F bar, floating at the top right of the editor.
                 let searching = self.find.open && !preview;
                 if searching {
-                    let count = find::matches(&self.text, &self.find.query).len();
+                    let count = self.find_cache.get(&self.text, &self.find.query).len();
+                    if self.find.current >= count {
+                        self.find.current = 0;
+                    }
                     let corner = ui.max_rect().right_top();
                     match self.find.show(ui.ctx(), corner, count) {
                         Some(FindAction::Changed) => {
@@ -580,21 +586,17 @@ impl eframe::App for JovianApp {
                         }
                         Some(FindAction::Close) => {
                             self.find.open = false;
-                            let found = find::matches(&self.text, &self.find.query);
+                            let found = self.find_cache.get(&self.text, &self.find.query);
                             self.select = found.get(self.find.current).cloned();
+                            self.find_cache = find::Cache::default();
                             ui.memory_mut(|m| m.request_focus(editor_id()));
                         }
                         None => {}
                     }
                 }
-                let found = if self.find.open && !preview {
-                    find::matches(&self.text, &self.find.query)
-                } else {
-                    Vec::new()
-                };
-                if self.find.current >= found.len() {
-                    self.find.current = 0;
-                }
+                let searching = self.find.open && !preview;
+                let highlight =
+                    searching && !self.find_cache.get(&self.text, &self.find.query).is_empty();
                 let current = self.find.current;
 
                 // Note or view change: the content rises and fades in.
@@ -610,10 +612,18 @@ impl eframe::App for JovianApp {
                         markdown::show(ui, &self.text);
                         None
                     } else {
+                        if std::mem::take(&mut self.reset_undo)
+                            && let Some(mut state) = TextEditState::load(ui.ctx(), editor_id())
+                        {
+                            state.clear_undoer();
+                            state.store(ui.ctx(), editor_id());
+                        }
                         // With the ⌘F bar open, the matches are highlighted.
-                        let query = self.find.query.clone();
+                        let query = &self.find.query;
+                        let cache = &mut self.find_cache;
                         let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap| {
-                            let job = highlighted(ui, text.as_str(), &query, current, wrap);
+                            let text = text.as_str();
+                            let job = highlighted(ui, text, cache.get(text, query), current, wrap);
                             ui.fonts_mut(|f| f.layout_job(job))
                         };
                         let mut editor = TextEdit::multiline(&mut self.text)
@@ -625,14 +635,18 @@ impl eframe::App for JovianApp {
                             .desired_width(f32::INFINITY)
                             .desired_rows(30)
                             .lock_focus(true);
-                        if !found.is_empty() {
+                        if highlight {
                             editor = editor.layouter(&mut layouter);
                         }
                         let output = editor.show(ui);
                         let response = output.response.response.clone();
                         // Bring the current match into view after a search or a jump.
                         if std::mem::take(&mut self.find_scroll)
-                            && let Some(r) = found.get(current)
+                            && searching
+                            && let Some(r) = self
+                                .find_cache
+                                .get(&self.text, &self.find.query)
+                                .get(current)
                         {
                             let at = CCursor::new(char_offset(&self.text, r.start));
                             let rect = output.galley.pos_from_cursor(at);
@@ -641,13 +655,8 @@ impl eframe::App for JovianApp {
                         }
                         // The bar was closed: select the match it was on.
                         if let Some(r) = self.select.take() {
-                            let range = CCursorRange::two(
-                                CCursor::new(char_offset(&self.text, r.start)),
-                                CCursor::new(char_offset(&self.text, r.end)),
-                            );
-                            let mut state = output.state.clone();
-                            state.cursor.set_char_range(Some(range));
-                            state.store(ui.ctx(), response.id);
+                            let state = output.state.clone();
+                            let range = select_bytes(ui.ctx(), state, response.id, &self.text, r);
                             self.last_selection = Some(range);
                         }
                         // Empty note: the cursor goes there by itself, unless another
@@ -670,14 +679,55 @@ impl eframe::App for JovianApp {
     }
 }
 
+/// Collapsible right panel (notes, Ask Jovian): transparent, with a tinted glass
+/// card floating above the vapour. `size`: default width, `range`: allowed widths.
+fn glass_panel(
+    ui: &mut egui::Ui,
+    id: &str,
+    size: f32,
+    range: RangeInclusive<f32>,
+    open: &mut bool,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    Panel::right(id)
+        .resizable(true)
+        .default_size(size)
+        .size_range(range)
+        .show_separator_line(false)
+        .frame(Frame::new().inner_margin(Margin {
+            left: 4,
+            right: 10,
+            top: 10,
+            bottom: 10,
+        }))
+        .show_collapsible(ui, open, |ui| {
+            Frame::new()
+                .fill(theme::PANEL)
+                .stroke(Stroke::new(1.0, theme::BORDER))
+                .corner_radius(CornerRadius::same(theme::radius::XL))
+                .shadow(theme::SHADOW_FLOAT)
+                .inner_margin(Margin::same(10))
+                .show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    add(ui);
+                });
+        });
+}
+
 /// The editor's id, to give it back the focus when the ⌘F bar closes.
 fn editor_id() -> Id {
     Id::unique("editor")
 }
 
-/// Editor layout with every match of `query` on a highlighted background, the
+/// Editor layout with every match (`found`, byte ranges) on a highlighted background, the
 /// `current` one brighter. Same font and spacing as egui's default layout.
-fn highlighted(ui: &egui::Ui, text: &str, query: &str, current: usize, wrap: f32) -> LayoutJob {
+fn highlighted(
+    ui: &egui::Ui,
+    text: &str,
+    found: &[Range<usize>],
+    current: usize,
+    wrap: f32,
+) -> LayoutJob {
     let font = TextStyle::Body.resolve(ui.style());
     let line_height = ui.fonts_mut(|f| f.row_height(&font)) + ui.spacing().extra_text_line_spacing;
     let plain = TextFormat {
@@ -686,7 +736,7 @@ fn highlighted(ui: &egui::Ui, text: &str, query: &str, current: usize, wrap: f32
     };
     let mut job = LayoutJob::default();
     let mut pos = 0;
-    for (i, r) in find::matches(text, query).into_iter().enumerate() {
+    for (i, r) in found.iter().enumerate() {
         job.append(&text[pos..r.start], 0.0, plain.clone());
         let background = if i == current {
             theme::FIND_CURRENT
@@ -776,11 +826,22 @@ fn edge_speed(y: f32, top: f32, bottom: f32) -> f32 {
     t * t.abs() * motion::EDGE_SCROLL_SPEED
 }
 
-/// Byte position of the `chars`-th character of `text`.
-fn byte_offset(text: &str, chars: usize) -> usize {
-    text.char_indices()
-        .nth(chars)
-        .map_or(text.len(), |(i, _)| i)
+/// Selects the byte range `bytes` of `text` in the editor (`state` of widget `id`)
+/// and returns that selection.
+fn select_bytes(
+    ctx: &egui::Context,
+    mut state: TextEditState,
+    id: Id,
+    text: &str,
+    bytes: Range<usize>,
+) -> CCursorRange {
+    let range = CCursorRange::two(
+        CCursor::new(char_offset(text, bytes.start)),
+        CCursor::new(char_offset(text, bytes.end)),
+    );
+    state.cursor.set_char_range(Some(range));
+    state.store(ctx, id);
+    range
 }
 
 /// Number of characters before byte position `bytes` of `text`.

@@ -63,6 +63,11 @@ pub const VEIL: Color32 = Color32::from_rgba_unmultiplied_const(0x08, 0x0d, 0x05
 pub const FIND_MATCH: Color32 = Color32::from_rgb(0x2c, 0x4a, 0x12);
 pub const FIND_CURRENT: Color32 = Color32::from_rgb(0x46, 0x70, 0x0a);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x8c, 0xc2, 0x1a, 0x5a);
+/// Ask Jovian call screen: green tint over Jovian's picture, scan lines, and the
+/// darkened edges.
+pub const SCREEN_TINT: Color32 = Color32::from_rgb(190, 255, 175);
+pub const SCAN_LINE: Color32 = Color32::from_black_alpha(45);
+pub const VIGNETTE: Color32 = Color32::BLACK;
 
 /// Code block highlighting (`ui/syntax.rs`), on `CODE_BG`. Text without
 /// a category stays `CODE_TEXT`.
@@ -121,6 +126,9 @@ pub mod motion {
     pub const AMBIENT: bool = true;
     /// Vapour frames per second (slow: no need for more).
     pub const AMBIENT_FPS: u64 = 30;
+    /// Delay between two frames of an ambient animation (vapour, call screen…).
+    pub const AMBIENT_FRAME: std::time::Duration =
+        std::time::Duration::from_millis(1000 / AMBIENT_FPS);
     /// Durations, in seconds.
     pub const FAST: f32 = 0.12;
     pub const NORMAL: f32 = 0.22;

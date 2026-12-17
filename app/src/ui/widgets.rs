@@ -217,23 +217,27 @@ pub fn search_field(ui: &mut egui::Ui, text: &mut String) -> egui::Response {
         .corner_radius(CornerRadius::same(radius::LG))
         .inner_margin(egui::Margin::symmetric(12, 8))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(egui_phosphor::regular::MAGNIFYING_GLASS)
-                        .size(17.0)
-                        .color(theme::TEXT_FAINT),
-                );
-                ui.add(
-                    egui::TextEdit::singleline(text)
-                        .frame(egui::Frame::NONE)
-                        .text_color(theme::TEXT)
-                        .hint_text(egui::RichText::new("Rechercher…").color(theme::TEXT_FAINT))
-                        .desired_width(f32::INFINITY),
-                )
-            })
-            .inner
+            ui.horizontal(|ui| search_input(ui, text, f32::INFINITY))
+                .inner
         })
         .inner
+}
+
+/// Magnifying glass and frameless "Rechercher…" field, `width` wide (notes panel
+/// and ⌘F bar). Call in a horizontal layout. Returns the field's response.
+pub fn search_input(ui: &mut egui::Ui, text: &mut String, width: f32) -> egui::Response {
+    ui.label(
+        egui::RichText::new(icons::MAGNIFYING_GLASS)
+            .size(17.0)
+            .color(theme::TEXT_FAINT),
+    );
+    ui.add(
+        egui::TextEdit::singleline(text)
+            .frame(egui::Frame::NONE)
+            .text_color(theme::TEXT)
+            .hint_text(egui::RichText::new("Rechercher…").color(theme::TEXT_FAINT))
+            .desired_width(width),
+    )
 }
 
 /// A note's delete cross: on hover, a red pill appears under a
@@ -289,9 +293,11 @@ pub fn save_indicator(ui: &mut egui::Ui, dirty: bool) {
         );
         painter.circle_filled(rect.center(), 4.0, theme::ACCENT);
         // Slow pulse: 30 frames per second are enough (a note often stays unsaved
-        // for a long time, no need to redraw at full speed).
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(1000 / motion::AMBIENT_FPS));
+        // for a long time, no need to redraw at full speed). Like the vapour, it
+        // freezes while the window is in the background.
+        if ui.input(|i| i.focused) {
+            ui.ctx().request_repaint_after(motion::AMBIENT_FRAME);
+        }
         return;
     }
     let Some(saved) = ui.data(|d| d.get_temp::<f64>(id.with("saved"))) else {

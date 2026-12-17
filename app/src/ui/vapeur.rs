@@ -5,8 +5,6 @@
 //! and back to transparent: the GPU interpolates, which gives a soft gradient
 //! without a shader. About 1,500 vertices in total, negligible.
 
-use std::time::Duration;
-
 use eframe::egui::{Color32, Context, LayerId, Mesh, Pos2, Rect, Vec2};
 
 use super::theme::{CLOUD_DARK, CLOUD_LIGHT, CLOUD_MID, motion};
@@ -93,7 +91,7 @@ pub fn paint(ctx: &Context) {
 
     // No point animating a window in the background: the vapour freezes.
     if motion::AMBIENT && ctx.input(|i| i.focused) {
-        ctx.request_repaint_after(Duration::from_millis(1000 / motion::AMBIENT_FPS));
+        ctx.request_repaint_after(motion::AMBIENT_FRAME);
     }
 }
 
@@ -135,12 +133,6 @@ fn add_band(mesh: &mut Mesh, rect: Rect, band: &Band, time: f32) {
     }
 }
 
-/// Vapour opacity at a given moment: useful to check that it stays subtle.
-#[cfg(test)]
-fn max_alpha_used() -> f32 {
-    BANDS.iter().map(|b| b.alpha).fold(0.0, f32::max)
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::theme;
@@ -148,7 +140,7 @@ mod tests {
 
     #[test]
     fn bands_stay_subtle() {
-        assert!(max_alpha_used() <= MAX_ALPHA);
+        assert!(BANDS.iter().all(|b| b.alpha <= MAX_ALPHA));
         // The vapour colors do come from the theme.
         assert!(
             BANDS.iter().all(
