@@ -16,44 +16,14 @@ use std::sync::{Arc, Mutex};
 
 use eframe::egui;
 
+use crate::i18n::{self, t};
+
 /// Where to get Claude Code (help card, error message).
 pub const INSTALL_URL: &str = "https://claude.com/claude-code";
 
 /// Model used. `None`: the default one chosen in Claude Code (`/model`).
 /// E.g. `Some("haiku")` for faster replies.
 const MODEL: Option<&str> = Some("sonnet"); // or "haiku", "opus"
-
-/// Jovian's personality and instructions, including the format for note edits
-/// (see `crate::note_edit`).
-const SYSTEM_PROMPT: &str = "(contexte rp)Tu es Jovian, un extraterrestre vert qui vit sur une planète verte apellée du même nom. (utilité) tu est un assistant dans mon app de notes privée. Tu aides \
-la personne à réfléchir à la note qu'elle est en train d'écrire : réponds aux questions, \
-explique, résume, propose des idées ou des corrections. Réponds en français (sauf si on te \
-parle une autre langue), de façon concise et chaleureuse, en Markdown simple (listes, gras, \
-code).
-
-Tu peux modifier la note ouverte, mais seulement quand on te le demande (ajouter, supprimer, \
-corriger, compléter, réécrire…). Pour cela, écris dans ta réponse un ou plusieurs blocs comme \
-celui-ci, que l'app applique directement à la note :
-
-<modif>
-<avant>
-passage exact de la note
-</avant>
-<apres>
-nouveau texte
-</apres>
-</modif>
-
-Règles :
-- <avant> est une copie exacte (espaces, ponctuation et Markdown compris) d'un passage court \
-mais unique de la note. Il est remplacé par <apres>.
-- Pour supprimer un passage : <apres> vide. Pour ajouter à la fin de la note : <avant> vide. \
-Pour insérer ailleurs : mets dans <avant> la ligne qui précède et répète-la au début de <apres>.
-- Pour réécrire toute la note : <reecrire>nouvelle note complète</reecrire>.
-- Les blocs sont affichés à la personne sous forme de résumé des changements : ajoute juste \
-une phrase courte pour dire ce que tu as fait, sans recopier le texte modifié.
-- N'utilise jamais ces balises pour autre chose, et ne modifie pas la note si on te pose \
-seulement une question.";
 
 /// Reply in progress or finished.
 #[derive(Clone, Default)]
@@ -227,7 +197,7 @@ fn run(
         "--strict-mcp-config",
         "--no-session-persistence",
         "--system-prompt",
-        SYSTEM_PROMPT,
+        t().system_prompt,
     ]);
     if let Some(model) = MODEL {
         cmd.args(["--model", model]);
@@ -242,11 +212,11 @@ fn run(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Impossible de lancer Claude Code : {e}"))?;
+        .map_err(crate::i18n::cannot_start_claude)?;
 
-    let mut stdin = child.stdin.take().ok_or("pas d'entrée")?;
-    let stdout = child.stdout.take().ok_or("pas de sortie")?;
-    let mut stderr = child.stderr.take().ok_or("pas de sortie d'erreur")?;
+    let mut stdin = child.stdin.take().ok_or(t().no_pipe)?;
+    let stdout = child.stdout.take().ok_or(t().no_pipe)?;
+    let mut stderr = child.stderr.take().ok_or(t().no_pipe)?;
     // Keep the process reachable for "Stop". `stop` sets `stopped` before taking the
     // slot lock: checking it under that lock means a Stop clicked during startup is
     // never missed (either it finds the child here, or we see `stopped`).
@@ -312,7 +282,7 @@ fn run(
         Some(s) if !s.success() && reply.lock().is_ok_and(|r| r.text.is_empty()) => {
             let detail = stderr.trim();
             Err(if detail.is_empty() {
-                format!("Claude Code s'est arrêté ({s}).")
+                crate::i18n::claude_stopped(s)
             } else {
                 explain(last_lines(detail, 6))
             })
@@ -321,10 +291,6 @@ fn run(
     }
 }
 
-/// Error shown when Claude Code is not signed in.
-pub const LOGIN_HELP: &str =
-    "Connecte-toi à Claude Code : lance `claude` dans un terminal, puis `/login`.";
-
 /// Turns Claude Code's sign-in errors into a clear instruction; other errors are kept.
 fn explain(error: String) -> String {
     let lower = error.to_lowercase();
@@ -332,7 +298,7 @@ fn explain(error: String) -> String {
         .iter()
         .any(|hint| lower.contains(hint));
     if signed_out {
-        LOGIN_HELP.to_owned()
+        t().login_help.to_owned()
     } else {
         error
     }
@@ -377,26 +343,27 @@ fn build_prompt(
     question: &str,
 ) -> String {
     let mut p = String::new();
-    p.push_str("Voici la note ouverte dans Jovian");
-    if let Some(title) = title {
-        p.push_str(&format!(" (« {title} »)"));
-    }
+    p.push_str(&i18n::prompt_note_intro(title));
     if note.trim().is_empty() {
-        p.push_str(" : elle est vide pour l'instant.\n\n");
+        p.push_str(t().prompt_note_empty);
+        p.push_str("\n\n");
     } else {
-        p.push_str(" :\n\n<note>\n");
+        p.push_str(i18n::colon());
+        p.push_str("\n\n<note>\n");
         p.push_str(note);
         p.push_str("\n</note>\n\n");
     }
     if !history.is_empty() {
-        p.push_str("Échanges précédents :\n\n");
+        p.push_str(t().prompt_history);
+        p.push_str("\n\n");
         for (q, a) in history {
             p.push_str(&format!(
                 "<question>\n{q}\n</question>\n<reponse>\n{a}\n</reponse>\n\n"
             ));
         }
     }
-    p.push_str("Nouvelle question :\n\n");
+    p.push_str(t().prompt_question);
+    p.push_str("\n\n");
     p.push_str(question);
     p
 }
@@ -461,9 +428,9 @@ mod tests {
     fn sign_in_errors_are_explained() {
         assert_eq!(
             explain("Invalid API key · Please run /login".into()),
-            LOGIN_HELP
+            t().login_help
         );
-        assert_eq!(explain("Not logged in".into()), LOGIN_HELP);
+        assert_eq!(explain("Not logged in".into()), t().login_help);
         assert_eq!(explain("réseau coupé".into()), "réseau coupé");
     }
 

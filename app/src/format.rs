@@ -14,13 +14,27 @@ pub enum Style {
 }
 
 /// Menu entries, in display order.
-pub const ACTIONS: [(&str, Style); 5] = [
-    ("Gras", Style::Bold),
-    ("Italique", Style::Italic),
-    ("Code", Style::Code),
-    ("Titre", Style::Title),
-    ("Sous-titre", Style::Subtitle),
+pub const STYLES: [Style; 5] = [
+    Style::Bold,
+    Style::Italic,
+    Style::Code,
+    Style::Title,
+    Style::Subtitle,
 ];
+
+impl Style {
+    /// Menu label, in the interface language.
+    pub fn label(self) -> &'static str {
+        let t = crate::i18n::t();
+        match self {
+            Style::Bold => t.bold,
+            Style::Italic => t.italic,
+            Style::Code => t.code,
+            Style::Title => t.heading,
+            Style::Subtitle => t.subheading,
+        }
+    }
+}
 
 /// Applies (or removes) `style` on the selection `sel` (in bytes) and updates `sel`.
 pub fn apply(text: &mut String, sel: &mut Range<usize>, style: Style) {

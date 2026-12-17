@@ -21,11 +21,11 @@ pub fn read_text(path: &Path) -> io::Result<String> {
     if fs::metadata(path)?.len() > MAX_SIZE {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "fichier trop volumineux (plus de 10 Mo)",
+            crate::i18n::t().file_too_large,
         ));
     }
     let bytes = fs::read(path)?;
-    let not_text = || io::Error::new(io::ErrorKind::InvalidData, "ce n'est pas un fichier texte");
+    let not_text = || io::Error::new(io::ErrorKind::InvalidData, crate::i18n::t().not_text_file);
     if bytes.contains(&0) {
         return Err(not_text());
     }
@@ -35,7 +35,7 @@ pub fn read_text(path: &Path) -> io::Result<String> {
 /// The system file picker, showing all files.
 pub fn pick() -> Option<PathBuf> {
     rfd::FileDialog::new()
-        .set_title("Ouvrir un fichier")
+        .set_title(crate::i18n::t().open_file)
         .pick_file()
 }
 

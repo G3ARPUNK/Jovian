@@ -4,7 +4,7 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 
 ## Rules
 
-- **Languages**: code comments and documentation (README, CLAUDE.md) in **English**. Replies to the owner in **French**. The interface (labels, messages, Jovian's system prompt) stays in French.
+- **Languages**: code comments and documentation (README, CLAUDE.md) in **English**. Replies to the owner in **French**. The interface (labels, messages, Jovian's system prompt) exists in **French and English** (`i18n.rs`): every new string goes in both tables.
 - **Minimalism**: no plugin system, every feature is built into the code, in its own module when possible.
 - Before handing back: `cargo fmt`, `cargo clippy --all-targets` (no warnings), `cargo test`.
 - Visual checks are done by the owner. If you launch the app, stop **only your own process** (by its PID), never `pkill jovian`.
@@ -20,8 +20,9 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 - MD preview: home-made rendering (headings, real bold, tables, highlighted code, links opened in the default browser). Only `http(s)://`, `www.` and `mailto:` links are clickable (`browser::target`); on Windows they open through `rundll32 url.dll`, never `cmd`.
 - Notes panel: search field at the top (title and content, case-insensitive, focused when the panel opens, Escape clears), open, cross → trash, right-click → Rename.
 - **Ask Jovian**: chat with Claude about the current note; Jovian can also edit the note (with undo). Edits only apply to the note the question was about (each open document has an id, `JovianApp::doc`), even if the panel was closed meanwhile; otherwise the card says nothing changed. If Claude Code cannot be found, a help card (install, run `claude`, `/login`, Réessayer) replaces the conversation; sign-in errors are turned into a clear instruction (`ask::explain`).
+- Interface language: French if the system language starts with `fr`, English otherwise (`sys-locale`, read once at startup). No setting, no button.
 - "Brume jovienne" theme: green like the icon, animated vapour in the background, embedded Nunito + JetBrains Mono fonts.
-- To check visually: Ask Jovian (and its help card), note edits, Rename, opening / dropping external files, edge scrolling, the confirmation window (including ⌘Q and the red button), ⌘F, the notes search. If the app lags on hover while resizing: `theme::motion::AMBIENT = false`, then try the `glow` renderer.
+- To check visually: Ask Jovian (and its help card), note edits, Rename, opening / dropping external files, edge scrolling, the confirmation window (including ⌘Q and the red button), ⌘F, the notes search, the English interface. If the app lags on hover while resizing: `theme::motion::AMBIENT = false`, then try the `glow` renderer.
 - Ideas not done yet: theme choice, cloud, sharing.
 
 ## Important technical points
@@ -30,6 +31,7 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 - **Unsaved changes** (`app.rs`): actions that replace the text go through `JovianApp::request` with a `Pending` (Open, NewNote, Close); if dirty, `ui/confirm.rs` (`egui::Modal`) asks. Closing is caught in `App::logic` (it also runs while minimized): `close_requested` + dirty → `CancelClose`. The macOS Quit item is a custom `MenuItem` (⌘Q) sending `ViewportCommand::Close`, because muda's predefined Quit ends the app without a close request.
 - **⌘F** (`find.rs`, `ui/find_bar.rs`): `find::matches` gives case-insensitive byte ranges, kept in a `find::Cache` (recomputed only when the text or query changes); while the bar is open the editor uses a `TextEdit::layouter` (`highlighted` in `app.rs`) with `theme::FIND_MATCH` / `FIND_CURRENT` backgrounds; the editor has a fixed id (`editor_id`) to get the focus back.
 - **Note edits** (`note_edit.rs`): Claude writes `<modif><avant>…</avant><apres>…</apres></modif>` or `<reecrire>…</reecrire>` (format in `SYSTEM_PROMPT`), applied to the editor's text when the reply ends.
+- **Languages** (`i18n.rs`): `Strings` has one field per string, filled in `FR` and `EN` (the compiler refuses a missing translation); strings with parameters are functions (`i18n::save_error`…). `i18n::t()` gives the current table; without `i18n::init()` (tests) the language is French. The edit tags (`<modif>`, `<avant>`, `<apres>`, `<reecrire>`) are the same in both languages.
 - Real calls to Claude are ignored tests: `cargo test -- --ignored`.
 - **egui pitfalls**:
   - The context lock is not reentrant: never `ui.input`, `ui.ctx()` or `ui.data` inside a `ui.data_mut` / `ui.input` closure, or the app freezes (test `click_does_not_freeze`).
@@ -58,6 +60,7 @@ app/src/files.rs          external text files: reading, Markdown or not, picker
 app/src/find.rs           ⌘F: finding matches in the text
 app/src/format.rs         formatting of the selection
 app/src/browser.rs        opening links (default browser)
+app/src/i18n.rs           interface languages (French, English)
 app/src/menu.rs           macOS menu (muda)
 app/src/ui/               theme, vapeur, widgets, topbar, sidebar, ask_panel, confirm, find_bar, markdown, syntax, fonts
 app/build.rs, app/assets/ Windows icon; icons, fonts, jovian.png

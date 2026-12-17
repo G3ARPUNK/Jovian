@@ -20,6 +20,7 @@ two-face = { version = "0.5", default-features = false, features = ["syntect-fan
 trash = "5"
 # "Open a file" button: native picker (XDG portal on Linux, no GTK).
 rfd = "0.18"
+sys-locale = "0.3"
 
 # Native menu bar (Jovian → About, Hide, Quit).
 [target.'cfg(target_os = "macos")'.dependencies]

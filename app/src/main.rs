@@ -4,6 +4,7 @@ mod browser;
 mod files;
 mod find;
 mod format;
+mod i18n;
 #[cfg(target_os = "macos")]
 mod menu;
 mod note_edit;
@@ -16,6 +17,7 @@ use eframe::egui;
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
 
 fn main() -> eframe::Result {
+    i18n::init();
     let mut viewport = egui::ViewportBuilder::default();
     if let Ok(icon) = eframe::icon_data::from_png_bytes(ICON) {
         viewport = viewport.with_icon(icon);

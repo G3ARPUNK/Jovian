@@ -73,9 +73,9 @@ pub fn show(
         ui.spacing_mut().item_spacing.y = 10.0;
         if shown.is_empty() {
             let empty = if notes.is_empty() {
-                "Aucune note"
+                crate::i18n::t().no_notes
             } else {
-                "Aucun résultat"
+                crate::i18n::t().no_results
             };
             ui.add_space(24.0);
             ui.vertical_centered(|ui| {
@@ -122,7 +122,11 @@ pub fn show(
                 card.context_menu(|ui| {
                     ui.set_min_width(150.0);
                     if ui
-                        .button(format!("{}   Renommer", icons::PENCIL_SIMPLE))
+                        .button(format!(
+                            "{}   {}",
+                            icons::PENCIL_SIMPLE,
+                            crate::i18n::t().rename
+                        ))
                         .clicked()
                     {
                         *renaming = Some(Renaming {

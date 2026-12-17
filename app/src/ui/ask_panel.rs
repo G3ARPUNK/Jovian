@@ -11,6 +11,7 @@ use egui_phosphor::regular as icons;
 use super::theme::{self, motion, radius};
 use super::{markdown, widgets};
 use crate::ask::{self, Ask, EditState, Reply};
+use crate::i18n::t;
 use crate::note_edit::{self, Op, Segment};
 
 const JOVIAN: &[u8] = include_bytes!("../../assets/jovian.png");
@@ -20,8 +21,6 @@ const INPUT_HEIGHT: f32 = 92.0;
 const INPUT_MAX_TEXT: f32 = 160.0;
 /// Maximum lines shown on each side of an edit card.
 const EDIT_PREVIEW_LINES: usize = 6;
-/// Result of an edit whose reply ended after another note was opened.
-const OTHER_NOTE: &str = "Une autre note est ouverte : rien n'a changé.";
 
 /// What Jovian is doing: the screen animates differently.
 #[derive(Clone, Copy, PartialEq)]
@@ -106,7 +105,7 @@ impl AskPanel {
                 continue;
             }
             if exchange.doc != doc {
-                edit.results = vec![Err(OTHER_NOTE.to_owned()); ops.len()];
+                edit.results = vec![Err(t().other_note_open.to_owned()); ops.len()];
                 continue;
             }
             let before = note.clone();
@@ -138,7 +137,7 @@ impl AskPanel {
             ui.add_space(6.0);
             ui.vertical_centered(|ui| {
                 ui.label(
-                    RichText::new("Canal ouvert. Pose une question sur ta note :\nJovian la voit en même temps que toi.")
+                    RichText::new(t().ask_welcome)
                         .size(14.5)
                         .color(theme::TEXT_DIM),
                 );
@@ -161,8 +160,9 @@ impl AskPanel {
                 let clear = ui.add(
                     egui::Button::new(
                         RichText::new(format!(
-                            "{}  Nouvelle conversation",
-                            icons::ARROWS_CLOCKWISE
+                            "{}  {}",
+                            icons::ARROWS_CLOCKWISE,
+                            t().new_conversation
                         ))
                         .size(13.0)
                         .color(theme::TEXT_FAINT),
@@ -216,7 +216,7 @@ impl AskPanel {
                         .frame(Frame::NONE)
                         .font(font)
                         .text_color(theme::TEXT)
-                        .hint_text(RichText::new("Demande à Jovian…").color(theme::TEXT_FAINT))
+                        .hint_text(RichText::new(t().ask_hint).color(theme::TEXT_FAINT))
                         .desired_rows(2)
                         .desired_width(width);
                     // The field grows with the text up to INPUT_MAX_TEXT, then scrolls
@@ -329,8 +329,9 @@ fn answer_bubble(
                         Segment::Pending => {
                             ui.label(
                                 RichText::new(format!(
-                                    "{}  Jovian écrit dans la note{}",
+                                    "{}  {}{}",
                                     icons::PENCIL_SIMPLE,
+                                    t().jovian_writing,
                                     dots(time)
                                 ))
                                 .size(14.0)
@@ -343,7 +344,7 @@ fn answer_bubble(
             } else if !reply.done {
                 // Dots that blink while waiting for the first word.
                 ui.label(
-                    RichText::new(format!("Réception du signal{}", dots(time)))
+                    RichText::new(format!("{}{}", t().receiving_signal, dots(time)))
                         .size(14.5)
                         .color(theme::TEXT_DIM),
                 );
@@ -356,7 +357,7 @@ fn answer_bubble(
                 );
             } else if reply.stopped {
                 ui.label(
-                    RichText::new("Transmission interrompue.")
+                    RichText::new(t().transmission_stopped)
                         .size(13.0)
                         .color(theme::TEXT_FAINT),
                 );
@@ -395,7 +396,7 @@ fn edit_card(ui: &mut egui::Ui, op: &Op, status: Option<Option<&Result<(), Strin
             diff_lines(ui, added, "+", theme::ACCENT_BRIGHT, theme::ADDED_BG);
             let problem = match status {
                 Some(Some(Err(e))) => Some(e.as_str()),
-                Some(None) => Some("Non appliqué."),
+                Some(None) => Some(t().not_applied),
                 _ => None,
             };
             if let Some(problem) = problem {
@@ -450,13 +451,14 @@ fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
     }
     let faint = |text: &str| RichText::new(text).size(13.0).color(theme::TEXT_FAINT);
     if edit.undone {
-        ui.label(faint("Modifications annulées."));
+        ui.label(faint(t().edits_undone));
     } else if edit.can_undo(note) {
         let undo = ui.add(
             egui::Button::new(
                 RichText::new(format!(
-                    "{}  Annuler les modifications",
-                    icons::ARROW_COUNTER_CLOCKWISE
+                    "{}  {}",
+                    icons::ARROW_COUNTER_CLOCKWISE,
+                    t().undo_edits
                 ))
                 .size(13.0)
                 .color(theme::TEXT_DIM),
@@ -467,7 +469,7 @@ fn undo_row(ui: &mut egui::Ui, edit: &mut EditState, note: &mut String) {
             edit.undo(note);
         }
     } else {
-        ui.label(faint("La note a changé depuis ces modifications."));
+        ui.label(faint(t().note_changed_since));
     }
 }
 
@@ -484,26 +486,19 @@ fn setup_help(ui: &mut egui::Ui) -> bool {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
-                RichText::new(format!("{}  Jovian a besoin de Claude Code", icons::PLUG))
+                RichText::new(format!("{}  {}", icons::PLUG, t().help_title))
                     .size(16.0)
                     .color(theme::ACCENT_BRIGHT),
             );
             ui.add(
                 egui::Label::new(
-                    RichText::new(
-                        "Ask Jovian passe par Claude Code, installé sur ton ordinateur. \
-                         Il est introuvable pour l'instant.",
-                    )
-                    .size(14.0)
-                    .color(theme::TEXT_DIM),
+                    RichText::new(t().help_text)
+                        .size(14.0)
+                        .color(theme::TEXT_DIM),
                 )
                 .wrap(),
             );
-            let steps = [
-                "1.  Installe Claude Code :",
-                "2.  Lance `claude` une fois dans un terminal.",
-                "3.  Connecte-toi (`/login`), puis reviens ici.",
-            ];
+            let steps = t().help_steps;
             for (i, step) in steps.iter().enumerate() {
                 ui.add(egui::Label::new(RichText::new(*step).size(14.0).color(theme::TEXT)).wrap());
                 if i == 0 {
@@ -519,7 +514,7 @@ fn setup_help(ui: &mut egui::Ui) -> bool {
             }
             ui.add_space(4.0);
             let button = egui::Button::new(
-                RichText::new(format!("{}  Réessayer", icons::ARROWS_CLOCKWISE)).size(14.0),
+                RichText::new(format!("{}  {}", icons::ARROWS_CLOCKWISE, t().retry)).size(14.0),
             );
             retry = ui.add(button).clicked();
         });
@@ -703,9 +698,9 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     }
     // Channel name, and sound waves when Jovian speaks.
     let label = match activity {
-        Activity::Idle => "JOVIAN · CANAL 7",
-        Activity::Listening => "RÉCEPTION…",
-        Activity::Speaking => "JOVIAN PARLE",
+        Activity::Idle => crate::i18n::t().screen_idle,
+        Activity::Listening => crate::i18n::t().screen_listening,
+        Activity::Speaking => crate::i18n::t().screen_speaking,
     };
     painter.text(
         Pos2::new(screen.left() + pad, screen.bottom() - pad),

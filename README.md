@@ -23,7 +23,7 @@ A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain 
 - **Ask Jovian** (the alien): a cosmic video call with Jovian, who answers questions about the current note and can edit it for you (with undo). Powered by Claude: [Claude Code](https://claude.com/claude-code) must be installed and signed in (run `claude` once in a terminal). No API key needed; if Claude Code is missing, the panel explains how to set it up.
 - **"Brume jovienne" theme**: green like the icon, with slowly drifting vapour in the background and the Nunito and JetBrains Mono fonts built in.
 
-The interface is in French.
+The interface is in French or English, following the system language.
 
 ## Building
 

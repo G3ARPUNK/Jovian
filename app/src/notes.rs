@@ -119,7 +119,7 @@ pub fn rename(path: &Path, title: &str) -> io::Result<(PathBuf, String)> {
     if base.is_empty() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "le nom doit contenir au moins une lettre ou un chiffre",
+            crate::i18n::t().name_needs_letter,
         ));
     }
     let text = set_heading(&files::read_text(path)?, title);

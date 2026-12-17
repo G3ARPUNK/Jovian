@@ -35,26 +35,25 @@ pub fn show(ctx: &egui::Context, name: &str) -> Option<Choice> {
             ui.spacing_mut().item_spacing.y = 8.0;
             ui.label(
                 RichText::new(format!(
-                    "{}  Modifications non enregistrées",
-                    icons::WARNING
+                    "{}  {}",
+                    icons::WARNING,
+                    crate::i18n::t().unsaved_title
                 ))
                 .size(17.0)
                 .color(theme::ACCENT_BRIGHT),
             );
             ui.add(
                 egui::Label::new(
-                    RichText::new(format!(
-                        "Enregistrer les modifications de « {name} » avant de continuer ?"
-                    ))
-                    .size(15.0)
-                    .color(theme::TEXT_DIM),
+                    RichText::new(crate::i18n::save_changes_of(name))
+                        .size(15.0)
+                        .color(theme::TEXT_DIM),
                 )
                 .wrap(),
             );
             ui.add_space(8.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let save = egui::Button::new(
-                    RichText::new("Enregistrer")
+                    RichText::new(crate::i18n::t().save)
                         .color(theme::ON_ACCENT)
                         .strong(),
                 )
@@ -64,10 +63,10 @@ pub fn show(ctx: &egui::Context, name: &str) -> Option<Choice> {
                 if ui.add(save).clicked() || enter {
                     choice = Some(Choice::Save);
                 }
-                if ui.button("Ne pas enregistrer").clicked() {
+                if ui.button(crate::i18n::t().dont_save).clicked() {
                     choice = Some(Choice::Discard);
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(crate::i18n::t().cancel).clicked() {
                     choice = Some(Choice::Cancel);
                 }
             });

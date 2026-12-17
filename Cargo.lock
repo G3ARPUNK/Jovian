@@ -2078,6 +2078,7 @@ dependencies = [
  "rfd",
  "serde_json",
  "syntect",
+ "sys-locale",
  "trash",
  "two-face",
  "winresource",

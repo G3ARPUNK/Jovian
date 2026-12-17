@@ -93,7 +93,7 @@ impl FindBar {
                             }
                             let label = match count {
                                 0 if self.query.is_empty() => String::new(),
-                                0 => "Aucun résultat".to_owned(),
+                                0 => crate::i18n::t().no_results.to_owned(),
                                 n => format!("{} / {n}", self.current + 1),
                             };
                             ui.label(RichText::new(label).size(13.5).color(theme::TEXT_DIM));

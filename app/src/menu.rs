@@ -15,8 +15,9 @@ const QUIT: &str = "quit";
 /// Installs the menu bar. Call on the main thread, once the app is running.
 /// The returned menu must stay alive as long as the app runs.
 pub fn install(ctx: &egui::Context) -> Option<Menu> {
+    let t = crate::i18n::t();
     let about = PredefinedMenuItem::about(
-        Some("À propos de Jovian"),
+        Some(t.menu_about),
         Some(AboutMetadata {
             name: Some("Jovian".into()),
             version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -29,13 +30,13 @@ pub fn install(ctx: &egui::Context) -> Option<Menu> {
         &[
             &about,
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::hide(Some("Masquer Jovian")),
-            &PredefinedMenuItem::hide_others(Some("Masquer les autres")),
-            &PredefinedMenuItem::show_all(Some("Tout afficher")),
+            &PredefinedMenuItem::hide(Some(t.menu_hide)),
+            &PredefinedMenuItem::hide_others(Some(t.menu_hide_others)),
+            &PredefinedMenuItem::show_all(Some(t.menu_show_all)),
             &PredefinedMenuItem::separator(),
             &MenuItem::with_id(
                 QUIT,
-                "Quitter Jovian",
+                t.menu_quit,
                 true,
                 Some(Accelerator::new(Modifiers::META, Code::KeyQ)),
             ),

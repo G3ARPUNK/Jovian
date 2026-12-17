@@ -95,7 +95,7 @@ impl JovianApp {
         theme::apply(&cc.egui_ctx);
         let status = notes::ensure_dir()
             .err()
-            .map(|e| format!("Impossible de créer le dossier des notes : {e}"));
+            .map(crate::i18n::cannot_create_folder);
         Self {
             text: String::new(),
             saved_text: String::new(),
@@ -159,7 +159,8 @@ impl JovianApp {
         let mut applied = false;
         let menu = response.context_menu(|ui| {
             ui.set_min_width(170.0);
-            for (label, style) in format::ACTIONS {
+            for style in format::STYLES {
+                let label = style.label();
                 if ui
                     .button(format!("{}   {label}", style_icon(style)))
                     .clicked()
@@ -194,7 +195,7 @@ impl JovianApp {
                 self.status = None;
                 self.notes_stale = true;
             }
-            Err(e) => self.status = Some(format!("Erreur d'enregistrement : {e}")),
+            Err(e) => self.status = Some(crate::i18n::save_error(e)),
         }
     }
 
@@ -234,7 +235,7 @@ impl JovianApp {
                 let path = self.current_path.as_deref()?;
                 Some(path.file_name()?.to_string_lossy().into_owned())
             })
-            .unwrap_or_else(|| "Nouvelle note".to_owned());
+            .unwrap_or_else(|| crate::i18n::t().new_note.to_owned());
         let Some(choice) = confirm::show(ctx, &name) else {
             return;
         };
@@ -286,7 +287,7 @@ impl JovianApp {
                 }
             }
             Err(e) => {
-                self.status = Some(format!("Impossible de supprimer la note : {e}"));
+                self.status = Some(crate::i18n::cannot_delete(e));
                 self.delete_failed = Some(path);
             }
         }
@@ -309,7 +310,7 @@ impl JovianApp {
                 }
                 self.notes_stale = true;
             }
-            Err(e) => self.status = Some(format!("Impossible de renommer la note : {e}")),
+            Err(e) => self.status = Some(crate::i18n::cannot_rename(e)),
         }
     }
 
@@ -371,7 +372,7 @@ impl JovianApp {
                 self.status = None;
                 self.new_document();
             }
-            Err(e) => self.status = Some(format!("Impossible d'ouvrir le fichier : {e}")),
+            Err(e) => self.status = Some(crate::i18n::cannot_open_file(e)),
         }
     }
 
@@ -408,7 +409,11 @@ impl JovianApp {
         painter.text(
             screen.center(),
             Align2::CENTER_CENTER,
-            format!("{}   Déposer pour ouvrir", icons::FILE_ARROW_DOWN),
+            format!(
+                "{}   {}",
+                icons::FILE_ARROW_DOWN,
+                crate::i18n::t().drop_to_open
+            ),
             egui::FontId::proportional(22.0),
             theme::ACCENT_BRIGHT.gamma_multiply(t),
         );
@@ -502,7 +507,7 @@ impl eframe::App for JovianApp {
             }
             Some(topbar::TopbarAction::OpenFolder) => {
                 if let Err(e) = notes::open_dir() {
-                    self.status = Some(format!("Impossible d'ouvrir le dossier des notes : {e}"));
+                    self.status = Some(crate::i18n::cannot_open_folder(e));
                 }
             }
             None => {}
@@ -631,7 +636,10 @@ impl eframe::App for JovianApp {
                             .frame(Frame::NONE)
                             .font(TextStyle::Body)
                             .text_color(theme::TEXT)
-                            .hint_text(RichText::new("# Nouvelle note").color(theme::TEXT_FAINT))
+                            .hint_text(
+                                RichText::new(crate::i18n::t().new_note_hint)
+                                    .color(theme::TEXT_FAINT),
+                            )
                             .desired_width(f32::INFINITY)
                             .desired_rows(30)
                             .lock_focus(true);

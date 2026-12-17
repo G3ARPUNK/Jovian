@@ -235,7 +235,7 @@ pub fn search_input(ui: &mut egui::Ui, text: &mut String, width: f32) -> egui::R
         egui::TextEdit::singleline(text)
             .frame(egui::Frame::NONE)
             .text_color(theme::TEXT)
-            .hint_text(egui::RichText::new("Rechercher…").color(theme::TEXT_FAINT))
+            .hint_text(egui::RichText::new(crate::i18n::t().search_hint).color(theme::TEXT_FAINT))
             .desired_width(width),
     )
 }
@@ -245,7 +245,7 @@ pub fn search_input(ui: &mut egui::Ui, text: &mut String, width: f32) -> egui::R
 /// `failed`: the last deletion failed, a warning replaces the cross.
 pub fn delete_button(ui: &mut egui::Ui, failed: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Supprimer la note"));
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, true, crate::i18n::t().delete_note));
     let response = response.on_hover_cursor(CursorIcon::PointingHand);
 
     let hot = response.hovered() || response.has_focus();

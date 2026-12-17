@@ -31,11 +31,12 @@ pub enum Op {
 impl Op {
     /// Label shown on the edit's card.
     pub fn label(&self) -> &'static str {
+        let t = crate::i18n::t();
         match self {
-            Op::Replace { apres, .. } if apres.is_empty() => "Supprimé",
-            Op::Replace { .. } => "Remplacé",
-            Op::Append(_) => "Ajouté",
-            Op::Rewrite(_) => "Note réécrite",
+            Op::Replace { apres, .. } if apres.is_empty() => t.edit_deleted,
+            Op::Replace { .. } => t.edit_replaced,
+            Op::Append(_) => t.edit_added,
+            Op::Rewrite(_) => t.edit_rewritten,
         }
     }
 }
@@ -99,7 +100,7 @@ pub fn summarize(reply: &str) -> String {
         .into_iter()
         .map(|s| match s {
             Segment::Text(t) => t,
-            Segment::Edit(_) => "\n[modification de la note appliquée]\n".to_owned(),
+            Segment::Edit(_) => format!("\n{}\n", crate::i18n::t().edit_applied_marker),
             Segment::Pending => String::new(),
         })
         .collect::<String>()
@@ -134,7 +135,7 @@ fn apply_one(note: &mut String, op: &Op) -> Result<(), String> {
                         .flatten()
                 });
             let Some((start, len)) = found else {
-                return Err("Passage introuvable, rien n'a changé.".into());
+                return Err(crate::i18n::t().passage_not_found.into());
             };
             let mut end = start + len;
             // Deleting a whole line: also remove its line break, so as not to
