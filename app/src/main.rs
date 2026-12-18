@@ -9,6 +9,7 @@ mod i18n;
 mod menu;
 mod note_edit;
 mod notes;
+mod shortcuts;
 mod ui;
 
 use eframe::egui;

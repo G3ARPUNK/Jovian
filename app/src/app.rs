@@ -2,9 +2,9 @@ use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 
 use eframe::egui::{
-    self, Align, Align2, CentralPanel, CornerRadius, Frame, Id, Key, KeyboardShortcut, Margin,
-    Modifiers, Order, Panel, PointerButton, Rect, RichText, ScrollArea, Stroke, TextEdit,
-    TextStyle, Vec2, ViewportCommand,
+    self, Align, Align2, CentralPanel, CornerRadius, Frame, Id, Key, Margin, Modifiers, Order,
+    Panel, PointerButton, Rect, RichText, ScrollArea, Stroke, TextEdit, TextStyle, Vec2,
+    ViewportCommand,
     text::{CCursor, CCursorRange, LayoutJob, TextFormat},
     text_edit::{TextEditOutput, TextEditState},
     text_selection::text_cursor_state::byte_index_from_char_index,
@@ -15,14 +15,13 @@ use crate::files;
 use crate::find;
 use crate::format::{self, Style};
 use crate::notes::{self, NoteEntry};
+use crate::shortcuts::{self, Shortcut};
 use crate::ui::ask_panel::AskPanel;
 use crate::ui::confirm::{self, Choice};
 use crate::ui::find_bar::{FindAction, FindBar};
 use crate::ui::theme::{self, motion};
+use crate::ui::topbar::TopbarAction;
 use crate::ui::{markdown, sidebar, topbar, vapeur, widgets};
-
-const SAVE: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
-const FIND: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
 
 /// An action that would replace the open text, waiting for the user to confirm
 /// what to do with the unsaved changes.
@@ -217,6 +216,97 @@ impl JovianApp {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
         }
+    }
+
+    /// A top bar button was clicked, or its keyboard shortcut pressed.
+    fn act(&mut self, ctx: &egui::Context, action: TopbarAction, now: f64) {
+        match action {
+            TopbarAction::NewNote => self.request(ctx, Pending::NewNote),
+            TopbarAction::ToggleSidebar => {
+                self.sidebar_open = !self.sidebar_open;
+                if self.sidebar_open {
+                    self.notes_stale = true;
+                    self.sidebar_opened_at = now;
+                    self.search.focus = true;
+                    self.ask_open = false;
+                }
+            }
+            TopbarAction::ToggleAsk => {
+                self.ask_open = !self.ask_open;
+                if self.ask_open {
+                    self.sidebar_open = false;
+                }
+            }
+            TopbarAction::TogglePreview => {
+                self.preview = !self.preview;
+                self.view_changed = true;
+            }
+            TopbarAction::OpenFile => {
+                if let Some(path) = files::pick() {
+                    self.request(ctx, Pending::Open(path));
+                }
+            }
+            TopbarAction::OpenFolder => {
+                if let Err(e) = notes::open_dir() {
+                    self.status = Some(crate::i18n::cannot_open_folder(e));
+                }
+            }
+        }
+    }
+
+    /// Keyboard shortcuts (see `shortcuts`): they do what the matching buttons do.
+    fn shortcuts(&mut self, ctx: &egui::Context, now: f64) {
+        let Some(shortcut) = shortcuts::read(ctx) else {
+            return;
+        };
+        // While the confirmation window is open, only ⌘S still works.
+        if self.pending.is_some() && shortcut != Shortcut::Save {
+            return;
+        }
+        match shortcut {
+            Shortcut::Save => self.save(),
+            // ⌘F again closes the bar, like its cross (unless the MD preview hides it).
+            Shortcut::Find if self.find.open && !self.showing_preview() => self.close_find(ctx),
+            Shortcut::Find => self.open_find(),
+            // Panel already open: only the focus goes back to its search field.
+            Shortcut::Notes if self.sidebar_open => self.search.focus = true,
+            Shortcut::Notes => self.act(ctx, TopbarAction::ToggleSidebar, now),
+            Shortcut::Ask => {
+                self.act(ctx, TopbarAction::ToggleAsk, now);
+                if self.ask_open {
+                    self.ask.focus_input();
+                } else if !self.showing_preview() {
+                    ctx.memory_mut(|m| m.request_focus(editor_id()));
+                }
+            }
+            Shortcut::NewNote => self.act(ctx, TopbarAction::NewNote, now),
+            Shortcut::OpenFile => self.act(ctx, TopbarAction::OpenFile, now),
+        }
+    }
+
+    /// Whether the MD preview is shown: a file that is not Markdown (text, script,
+    /// config…) stays as plain text, even with the preview on.
+    fn showing_preview(&self) -> bool {
+        self.preview && self.current_path.as_deref().is_none_or(files::is_markdown)
+    }
+
+    /// Opens the ⌘F bar. The matches are shown in the editor, so the MD preview turns off.
+    fn open_find(&mut self) {
+        self.find.open();
+        self.find_scroll = true;
+        if self.preview {
+            self.preview = false;
+            self.view_changed = true;
+        }
+    }
+
+    /// Closes the ⌘F bar (cross, Escape, ⌘F again) and selects the match it was on.
+    fn close_find(&mut self, ctx: &egui::Context) {
+        self.find.open = false;
+        let found = self.find_cache.get(&self.text, &self.find.query);
+        self.select = found.get(self.find.current).cloned();
+        self.find_cache = find::Cache::default();
+        ctx.memory_mut(|m| m.request_focus(editor_id()));
     }
 
     /// Unsaved-changes confirmation, while an action is waiting.
@@ -438,19 +528,9 @@ impl eframe::App for JovianApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        if ui.ctx().input_mut(|i| i.consume_shortcut(&SAVE)) {
-            self.save();
-        }
-        if ui.ctx().input_mut(|i| i.consume_shortcut(&FIND)) {
-            self.find.open();
-            self.find_scroll = true;
-            if self.preview {
-                self.preview = false;
-                self.view_changed = true;
-            }
-        }
         let ctx = ui.ctx().clone();
         let now = ctx.input(|i| i.time);
+        self.shortcuts(&ctx, now);
         // Vapour in the background, before everything else (the panels are transparent).
         vapeur::paint(&ctx);
 
@@ -479,38 +559,8 @@ impl eframe::App for JovianApp {
             theme::ACCENT,
             &[0.0, 0.15, 0.45],
         );
-        match action {
-            Some(topbar::TopbarAction::NewNote) => self.request(&ctx, Pending::NewNote),
-            Some(topbar::TopbarAction::ToggleSidebar) => {
-                self.sidebar_open = !self.sidebar_open;
-                if self.sidebar_open {
-                    self.notes_stale = true;
-                    self.sidebar_opened_at = now;
-                    self.search.focus = true;
-                    self.ask_open = false;
-                }
-            }
-            Some(topbar::TopbarAction::ToggleAsk) => {
-                self.ask_open = !self.ask_open;
-                if self.ask_open {
-                    self.sidebar_open = false;
-                }
-            }
-            Some(topbar::TopbarAction::TogglePreview) => {
-                self.preview = !self.preview;
-                self.view_changed = true;
-            }
-            Some(topbar::TopbarAction::OpenFile) => {
-                if let Some(path) = files::pick() {
-                    self.request(&ctx, Pending::Open(path));
-                }
-            }
-            Some(topbar::TopbarAction::OpenFolder) => {
-                if let Err(e) = notes::open_dir() {
-                    self.status = Some(crate::i18n::cannot_open_folder(e));
-                }
-            }
-            None => {}
+        if let Some(action) = action {
+            self.act(&ctx, action, now);
         }
 
         // Jovian's finished replies edit the note, even with its panel closed.
@@ -561,7 +611,7 @@ impl eframe::App for JovianApp {
 
         // Editor / preview. A file that is not Markdown (text, script, config…)
         // stays as plain text, even with the MD preview on.
-        let preview = self.preview && self.current_path.as_deref().is_none_or(files::is_markdown);
+        let preview = self.showing_preview();
         if std::mem::take(&mut self.view_changed) {
             self.view_since = now;
         }
@@ -589,13 +639,7 @@ impl eframe::App for JovianApp {
                             self.find.step(count, false);
                             self.find_scroll = true;
                         }
-                        Some(FindAction::Close) => {
-                            self.find.open = false;
-                            let found = self.find_cache.get(&self.text, &self.find.query);
-                            self.select = found.get(self.find.current).cloned();
-                            self.find_cache = find::Cache::default();
-                            ui.memory_mut(|m| m.request_focus(editor_id()));
-                        }
+                        Some(FindAction::Close) => self.close_find(ui.ctx()),
                         None => {}
                     }
                 }

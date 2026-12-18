@@ -42,9 +42,16 @@ pub struct AskPanel {
     texture: Option<TextureHandle>,
     /// Whether Claude Code was found (checked once, again with "Réessayer").
     claude_found: Option<bool>,
+    /// Give the question field the focus on the next frame (⌘?).
+    focus: bool,
 }
 
 impl AskPanel {
+    /// The question field gets the keyboard focus the next time it is shown.
+    pub fn focus_input(&mut self) {
+        self.focus = true;
+    }
+
     /// Draws the panel. `note`: the open note (document `doc`), sent with the
     /// question. "Undo" under a reply edits `note`; the edits themselves are applied
     /// by `apply_edits`.
@@ -65,6 +72,8 @@ impl AskPanel {
 
         // Without Claude Code, a help card replaces the conversation.
         if !*self.claude_found.get_or_insert_with(ask::claude_available) {
+            // No field to focus: forget the request rather than apply it much later.
+            self.focus = false;
             if setup_help(ui) {
                 self.claude_found = None;
             }
@@ -221,13 +230,16 @@ impl AskPanel {
                         .desired_width(width);
                     // The field grows with the text up to INPUT_MAX_TEXT, then scrolls
                     // (the cursor stays visible: egui scrolls to it).
-                    ScrollArea::vertical()
+                    let field = ScrollArea::vertical()
                         .id_salt("ask-input-scroll")
                         .max_height(INPUT_MAX_TEXT)
                         .min_scrolled_height(text_height.min(INPUT_MAX_TEXT))
                         .max_width(width)
                         .auto_shrink([false, true])
                         .show(ui, |ui| ui.add(edit));
+                    if std::mem::take(&mut self.focus) {
+                        field.inner.request_focus();
+                    }
                     ui.with_layout(Layout::top_down(Align::Center), |ui| {
                         let icon = if busy {
                             icons::STOP

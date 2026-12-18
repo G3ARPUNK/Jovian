@@ -16,6 +16,7 @@ A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain 
 ## Features
 
 - **Editor**: plain-text editing, ⌘S to save, ⌘Z undoes word by word, ⌘F to search the note (matches highlighted). Right-click a selection to make it bold, italic, code, a heading or a subheading. Selecting text near the top or bottom edge scrolls the page.
+- **Keyboard shortcuts** (Ctrl on Windows / Linux): ⌘N new note, ⌘⇧N open a file, ⌘L notes search, ⌘? Ask Jovian, ⌘F search the note (press again to close).
 - **Never lose your text**: opening another note, creating one or quitting with unsaved changes asks first whether to save them.
 - **Markdown preview** (MD button): headings, bold, tables, task lists, syntax-highlighted code blocks (~200 languages) and links that open in your default browser.
 - **Notes panel**: lists your notes with a search field (titles and content); click to open, the cross moves a note to the trash, right-click to rename it.
