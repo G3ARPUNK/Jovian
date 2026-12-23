@@ -444,12 +444,9 @@ fn diff_lines(ui: &mut egui::Ui, text: &str, sign: &str, color: Color32, fill: C
             let more = lines.len().saturating_sub(EDIT_PREVIEW_LINES);
             if more > 0 {
                 ui.label(
-                    RichText::new(format!(
-                        "… {more} ligne{} de plus",
-                        if more > 1 { "s" } else { "" }
-                    ))
-                    .size(12.5)
-                    .color(theme::TEXT_FAINT),
+                    RichText::new(crate::i18n::more_lines(more))
+                        .size(12.5)
+                        .color(theme::TEXT_FAINT),
                 );
             }
         });
@@ -678,14 +675,14 @@ fn screen(ui: &mut egui::Ui, rect: Rect, texture: &TextureHandle, activity: Acti
     // Indicators.
     let mono = |size| FontId::new(size, FontFamily::Monospace);
     let pad = 12.0;
-    // "EN DIRECT" with a blinking dot.
+    // "LIVE" badge with a blinking dot.
     let dot = Pos2::new(screen.left() + pad + 4.0, screen.top() + pad + 6.0);
     let blink = 0.55 + 0.45 * (t * 3.0).sin();
     painter.circle_filled(dot, 4.0, theme::DANGER.gamma_multiply(blink));
     painter.text(
         dot + Vec2::new(10.0, 0.0),
         Align2::LEFT_CENTER,
-        "EN DIRECT",
+        crate::i18n::t().screen_live,
         mono(11.0),
         theme::TEXT,
     );

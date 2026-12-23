@@ -32,9 +32,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-echo "App créée : $APP"
+echo "App created: $APP"
 if [ "$1" = "--install" ]; then
   rm -rf /Applications/Jovian.app
   cp -R "$APP" /Applications/
-  echo "Installée dans /Applications/Jovian.app"
+  echo "Installed in /Applications/Jovian.app"
 fi

@@ -8,9 +8,12 @@
 //! Claude has **no tools** (`--tools ""`): it can neither touch files nor run
 //! commands. To edit the note, it writes `<modif>` blocks in its reply, which
 //! the app applies to the editor's text (`crate::note_edit`).
+//!
+//! It runs with `--safe-mode`: the user's own Claude Code setup (CLAUDE.md, hooks,
+//! plugins, MCP servers) does not change how Jovian behaves.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 
@@ -21,9 +24,9 @@ use crate::i18n::{self, t};
 /// Where to get Claude Code (help card, error message).
 pub const INSTALL_URL: &str = "https://claude.com/claude-code";
 
-/// Model used. `None`: the default one chosen in Claude Code (`/model`).
-/// E.g. `Some("haiku")` for faster replies.
-const MODEL: Option<&str> = Some("sonnet"); // or "haiku", "opus"
+/// Model used. `Some("haiku")` gives faster replies; `None`, the default one chosen
+/// in Claude Code (`/model`).
+const MODEL: Option<&str> = Some("sonnet");
 
 /// Reply in progress or finished.
 #[derive(Clone, Default)]
@@ -179,12 +182,7 @@ fn run(
     slot: &Mutex<Option<Child>>,
     ctx: &egui::Context,
 ) -> Result<(), String> {
-    let exe = find_claude().ok_or_else(|| {
-        format!(
-            "Claude Code est introuvable. Installe-le ({INSTALL_URL}), \
-             puis connecte-toi en lançant `claude` une fois dans un terminal."
-        )
-    })?;
+    let exe = find_claude().ok_or_else(|| i18n::claude_not_found(INSTALL_URL))?;
     let mut cmd = Command::new(exe);
     cmd.args([
         "-p",
@@ -192,6 +190,7 @@ fn run(
         "stream-json",
         "--verbose",
         "--include-partial-messages",
+        "--safe-mode",
         "--tools",
         "",
         "--strict-mcp-config",
@@ -206,6 +205,13 @@ fn run(
     let dir = crate::notes::notes_dir();
     if dir.is_dir() {
         cmd.current_dir(dir);
+    }
+    // Windows: without this flag, a console window pops up for every question.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = cmd
         .stdin(Stdio::piped())
@@ -291,7 +297,8 @@ fn run(
     }
 }
 
-/// Turns Claude Code's sign-in errors into a clear instruction; other errors are kept.
+/// Turns Claude Code's sign-in and outdated-version errors into a clear instruction;
+/// other errors are kept.
 fn explain(error: String) -> String {
     let lower = error.to_lowercase();
     let signed_out = ["/login", "not logged in", "invalid api key"]
@@ -299,6 +306,8 @@ fn explain(error: String) -> String {
         .any(|hint| lower.contains(hint));
     if signed_out {
         t().login_help.to_owned()
+    } else if lower.contains("unknown option") {
+        t().update_help.to_owned()
     } else {
         error
     }
@@ -317,11 +326,6 @@ fn last_lines(text: &str, n: usize) -> String {
 /// Looks for the `claude` executable. An app launched from the Finder does not have the
 /// terminal's `PATH`: so the usual install folders are checked too.
 fn find_claude() -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "claude.exe"
-    } else {
-        "claude"
-    };
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
@@ -331,8 +335,31 @@ fn find_claude() -> Option<PathBuf> {
         dirs.push(home.join(".npm-global/bin"));
         dirs.push(home.join(".bun/bin"));
     }
-    dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
-    dirs.into_iter().map(|d| d.join(name)).find(|p| p.is_file())
+    if cfg!(windows) {
+        // Where `npm install -g` puts its commands.
+        dirs.extend(dirs::config_dir().map(|d| d.join("npm")));
+    } else {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from));
+    }
+    dirs.iter().find_map(|d| claude_in(d, cfg!(windows)))
+}
+
+/// The `claude` executable of folder `dir`. On Windows, npm only puts a `claude.cmd`
+/// script there, which cannot receive the multi-line system prompt: the real program
+/// it calls, inside the npm package, is used instead.
+fn claude_in(dir: &Path, windows: bool) -> Option<PathBuf> {
+    if !windows {
+        return Some(dir.join("claude")).filter(|p| p.is_file());
+    }
+    let native = dir.join("claude.exe");
+    if native.is_file() {
+        return Some(native);
+    }
+    if !dir.join("claude.cmd").is_file() {
+        return None;
+    }
+    let package = dir.join("node_modules/@anthropic-ai/claude-code/bin/claude.exe");
+    Some(package).filter(|p| p.is_file())
 }
 
 /// Text sent to Claude: the note, the previous exchanges, then the question.
@@ -432,6 +459,28 @@ mod tests {
         );
         assert_eq!(explain("Not logged in".into()), t().login_help);
         assert_eq!(explain("réseau coupé".into()), "réseau coupé");
+        assert_eq!(
+            explain("error: unknown option '--safe-mode'".into()),
+            t().update_help
+        );
+    }
+
+    #[test]
+    fn finds_native_and_npm_installs() {
+        let dir = std::env::temp_dir().join(format!("jovian-claude-{}", std::process::id()));
+        let bin = dir.join("node_modules/@anthropic-ai/claude-code/bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("claude.exe"), "").unwrap();
+        // The package alone, without the npm command: not an install.
+        assert_eq!(claude_in(&dir, true), None);
+        std::fs::write(dir.join("claude.cmd"), "").unwrap();
+        assert_eq!(claude_in(&dir, true), Some(bin.join("claude.exe")));
+        std::fs::write(dir.join("claude.exe"), "").unwrap();
+        assert_eq!(claude_in(&dir, true), Some(dir.join("claude.exe")));
+        assert_eq!(claude_in(&dir, false), None);
+        std::fs::write(dir.join("claude"), "").unwrap();
+        assert_eq!(claude_in(&dir, false), Some(dir.join("claude")));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// Real call to Claude Code (slow, uses the signed-in account): only run with

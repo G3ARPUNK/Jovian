@@ -1,2 +1,5 @@
 /target
 .DS_Store
+# Local tooling
+.claude/
+skills-lock.json

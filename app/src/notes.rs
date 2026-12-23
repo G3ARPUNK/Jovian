@@ -194,6 +194,9 @@ fn file_stem(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Longest file name taken from a heading (file systems stop at 255 bytes).
+const MAX_NAME_BYTES: usize = 120;
+
 fn slugify(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars().flat_map(char::to_lowercase) {
@@ -203,7 +206,25 @@ fn slugify(s: &str) -> String {
             out.push('-');
         }
     }
-    out.trim_end_matches('-').to_string()
+    let mut end = out.len().min(MAX_NAME_BYTES);
+    while !out.is_char_boundary(end) {
+        end -= 1;
+    }
+    out.truncate(end);
+    let mut name = out.trim_end_matches('-').to_owned();
+    if is_reserved(&name) {
+        name.push_str("-note");
+    }
+    name
+}
+
+/// Device names Windows refuses as file names, whatever the extension.
+fn is_reserved(name: &str) -> bool {
+    matches!(name, "con" | "prn" | "aux" | "nul")
+        || ["com", "lpt"].iter().any(|prefix| {
+            name.strip_prefix(prefix)
+                .is_some_and(|n| n.len() == 1 && matches!(n.as_bytes()[0], b'1'..=b'9'))
+        })
 }
 
 fn new_path(text: &str) -> PathBuf {
@@ -248,6 +269,17 @@ mod tests {
         let code = "```c\n#include <stdio.h>\n```\n## Vrai titre";
         assert_eq!(first_heading(code).as_deref(), Some("Vrai titre"));
         assert_eq!(first_heading("####### sept"), None);
+    }
+
+    /// Names that Windows or the file system would refuse.
+    #[test]
+    fn slug_is_a_valid_file_name() {
+        assert_eq!(slugify("CON"), "con-note");
+        assert_eq!(slugify("Lpt1"), "lpt1-note");
+        assert_eq!(slugify("console"), "console");
+        let long = slugify(&"é".repeat(300));
+        assert!(!long.is_empty() && long.len() <= MAX_NAME_BYTES);
+        assert!(!slugify(&"ab ".repeat(100)).ends_with('-'));
     }
 
     #[test]

@@ -22,4 +22,4 @@ iconutil -c icns "$ICONSET" -o "$OUT/jovian.icns"
 rm -rf "$(dirname "$ICONSET")"
 
 sips -s format ico -z 256 256 "$SRC" --out "$OUT/jovian.ico" >/dev/null
-echo "Icônes générées dans $OUT"
+echo "Icons generated in $OUT"

@@ -6,7 +6,6 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/jovian.ico");
-        res.compile()
-            .expect("impossible d'intégrer l'icône Windows");
+        res.compile().expect("cannot embed the Windows icon");
     }
 }

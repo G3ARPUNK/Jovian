@@ -1,12 +1,12 @@
 # Jovian
 
-Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `wgpu` renderer), for macOS, Windows and Linux. Notes are `.md` files in `~/Documents/Jovian/notes/`; any other text file on disk can also be opened and edited. A single crate: `jovian` (`app/`). The `README.md` stays short: description, icon, features, building.
+Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `wgpu` renderer), for macOS, Windows and Linux. Notes are `.md` files in `~/Documents/Jovian/notes/`; any other text file on disk can also be opened and edited. A single crate: `jovian` (`app/`). The repository is meant to be public (MIT license). The `README.md` stays short: description, icon, features, Ask Jovian (setup, privacy), building, license.
 
 ## Rules
 
 - **Languages**: code comments and documentation (README, CLAUDE.md) in **English**. Replies to the owner in **French**. The interface (labels, messages, Jovian's system prompt) exists in **French and English** (`i18n.rs`): every new string goes in both tables.
 - **Minimalism**: no plugin system, every feature is built into the code, in its own module when possible.
-- Before handing back: `cargo fmt`, `cargo clippy --all-targets` (no warnings), `cargo test`.
+- Before handing back: `cargo fmt`, `cargo clippy --all-targets` (no warnings), `cargo test`. CI (`.github/workflows/ci.yml`) runs them on macOS, Windows and Linux.
 - Visual checks are done by the owner. If you launch the app, stop **only your own process** (by its PID), never `pkill jovian`.
 - All visual values (colors, radii, shadows, durations) live in `app/src/ui/theme.rs`, nowhere else. The `readable_contrast` test (WCAG contrast, including over the vapour) may fail when a color changes: that is intended.
 - Keep this file up to date when a feature or the structure changes, describing the current state (no history).
@@ -28,13 +28,14 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 
 ## Important technical points
 
-- **Ask Jovian** (`ask.rs`, `ui/ask_panel.rs`): no API key, the app runs the installed Claude Code: `claude -p --output-format stream-json --verbose --include-partial-messages --tools "" --strict-mcp-config --no-session-persistence --system-prompt <Jovian>`. The note, history and question go through standard input; no tools, no saved session. `find_claude` also searches outside the `PATH` (app launched from the Finder). Model: `ask::MODEL`.
+- **Ask Jovian** (`ask.rs`, `ui/ask_panel.rs`): no API key, the app runs the installed Claude Code: `claude -p --output-format stream-json --verbose --include-partial-messages --safe-mode --tools "" --strict-mcp-config --no-session-persistence --system-prompt <Jovian>`. The note, history and question go through standard input; no tools, no saved session, none of the user's Claude Code customizations. `find_claude` also searches outside the `PATH` (app launched from the Finder); for an npm install on Windows it uses the `claude.exe` inside the package, as `claude.cmd` cannot take the multi-line prompt. On Windows the process starts with `CREATE_NO_WINDOW`. Model: `ask::MODEL`.
 - **Unsaved changes** (`app.rs`): actions that replace the text go through `JovianApp::request` with a `Pending` (Open, NewNote, Close); if dirty, `ui/confirm.rs` (`egui::Modal`) asks. Closing is caught in `App::logic` (it also runs while minimized): `close_requested` + dirty → `CancelClose`. The macOS Quit item is a custom `MenuItem` (⌘Q) sending `ViewportCommand::Close`, because muda's predefined Quit ends the app without a close request.
 - **Shortcuts** (`shortcuts.rs`): `shortcuts::read` consumes them most specific first, since egui ignores an extra Shift (⌘⇧N before ⌘N). `JovianApp::shortcuts` maps them to `act` (top bar actions), `open_find` / `close_find`, `AskPanel::focus_input`.
 - **⌘F** (`find.rs`, `ui/find_bar.rs`): `find::matches` gives case-insensitive byte ranges, kept in a `find::Cache` (recomputed only when the text or query changes); while the bar is open the editor uses a `TextEdit::layouter` (`highlighted` in `app.rs`) with `theme::FIND_MATCH` / `FIND_CURRENT` backgrounds; the editor has a fixed id (`editor_id`) to get the focus back.
-- **Note edits** (`note_edit.rs`): Claude writes `<modif><avant>…</avant><apres>…</apres></modif>` or `<reecrire>…</reecrire>` (format in `SYSTEM_PROMPT`), applied to the editor's text when the reply ends.
+- **Note edits** (`note_edit.rs`): Claude writes `<modif><avant>…</avant><apres>…</apres></modif>` or `<reecrire>…</reecrire>` (format in `SYSTEM_PROMPT`), applied to the editor's text when the reply ends. In a CRLF file, the edits follow its line endings.
 - **Languages** (`i18n.rs`): `Strings` has one field per string, filled in `FR` and `EN` (the compiler refuses a missing translation); strings with parameters are functions (`i18n::save_error`…). `i18n::t()` gives the current table; without `i18n::init()` (tests) the language is French. The edit tags (`<modif>`, `<avant>`, `<apres>`, `<reecrire>`) are the same in both languages.
 - Real calls to Claude are ignored tests: `cargo test -- --ignored`.
+- **Platforms**: a release build on Windows has no console (`windows_subsystem`). On Wayland, winit supports neither file drag and drop nor the window icon.
 - **egui pitfalls**:
   - The context lock is not reentrant: never `ui.input`, `ui.ctx()` or `ui.data` inside a `ui.data_mut` / `ui.input` closure, or the app freezes (test `click_does_not_freeze`).
   - `Id::new` is deprecated: use `Id::unique`.
@@ -46,7 +47,7 @@ Minimalist Markdown note-taking app in Rust (egui/eframe 0.38, Rust ≥ 1.95, `w
 - Variable **fonts**: each weight is a named family with `wght` fixed (`ui/fonts.rs`).
 - File picker: `rfd` (synchronous call; XDG portal on Linux, no GTK). Drag and drop: `i.raw.dropped_files` / `hovered_files` read in `JovianApp::drop_files`. Reading goes through `files::read_text` (notes included).
 - No native Edit menu (it would steal ⌘C / ⌘V from egui). Trash via `trash` (`NSFileManager` on macOS).
-- **File names**: taken from the first heading (`# My Title` → `my-title.md`, otherwise `note-<timestamp>.md`, `-2` suffix if taken). A heading is 1 to 6 `#` then a space, outside ``` / ~~~ blocks (`#hashtag` is not one). Renaming changes the heading, then the file.
+- **File names**: taken from the first heading (`# My Title` → `my-title.md`, otherwise `note-<timestamp>.md`, `-2` suffix if taken). A heading is 1 to 6 `#` then a space, outside ``` / ~~~ blocks (`#hashtag` is not one). Names are capped at 120 bytes and Windows device names (`con`, `com1`…) get a `-note` suffix. Renaming changes the heading, then the file.
 - **Notes list**: `notes::list` reads every note (title, lowercase search text). It is only called when the panel is open and `notes_stale` is set (startup, save, rename, delete, opening the panel).
 - **Editor undo**: opening a document or a new note clears egui's undo history (`reset_undo`), since the editor id is fixed.
 - Icons generated from `icon.png` by `scripts/make-icons.sh`; `scripts/bundle-macos.sh` builds `Jovian.app`.

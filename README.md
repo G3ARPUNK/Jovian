@@ -6,7 +6,7 @@
 
 A minimalist, distraction-free Markdown notes app, written in Rust.
 
-A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain `.md` files stored in `~/Documents/Jovian/notes/`, and Jovian can also open and edit any other text file on your disk.
+Runs on macOS, Windows and Linux. A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain `.md` files stored in `~/Documents/Jovian/notes/`, and Jovian can also open and edit any other text file on your disk.
 
 <p align="center">
   <img src="Image1.png" alt="Editor" width="45%">
@@ -21,44 +21,67 @@ A blank page, a few buttons at the top right, and ⌘S to save. Notes are plain 
 - **Markdown preview** (MD button): headings, bold, tables, task lists, syntax-highlighted code blocks (~200 languages) and links that open in your default browser.
 - **Notes panel**: lists your notes with a search field (titles and content); click to open, the cross moves a note to the trash, right-click to rename it.
 - **Open any text file**: Markdown, plain text, scripts, config files… with the open-file button or by dropping the file onto the window. It is saved in place, like in any text editor. The MD preview only applies to Markdown files.
-- **Ask Jovian** (the alien): a cosmic video call with Jovian, who answers questions about the current note and can edit it for you (with undo). Powered by Claude: [Claude Code](https://claude.com/claude-code) must be installed and signed in (run `claude` once in a terminal). No API key needed; if Claude Code is missing, the panel explains how to set it up.
+- **Ask Jovian** (the alien): a cosmic video call with Jovian, who answers questions about the current note and can edit it for you (with undo). Optional, see below.
 - **"Brume jovienne" theme**: green like the icon, with slowly drifting vapour in the background and the Nunito and JetBrains Mono fonts built in.
 
 The interface is in French or English, following the system language.
 
+## Ask Jovian
+
+Jovian is powered by Claude, through [Claude Code](https://claude.com/claude-code) installed on your computer. The rest of the app works without it.
+
+1. Install Claude Code (a recent version).
+2. Run `claude` once in a terminal and sign in (`/login`).
+3. Click the alien. No API key to enter in the app.
+
+**Privacy**: when you ask a question, the open note, the conversation and your question are sent to Anthropic through your Claude Code account, and count towards its usage. Nothing is sent otherwise. Jovian has no tools (it cannot read your files or run commands) and ignores your Claude Code customizations.
+
 ## Building
 
-**Requirements**: Rust 1.95 or newer, installed with [rustup](https://rustup.rs):
+There are no prebuilt downloads: you build Jovian from source. You need Git and Rust 1.95 or newer, installed with [rustup](https://rustup.rs) (on Windows, run `rustup-init.exe` and let it install the Visual Studio C++ build tools).
+
+On Linux, install the build libraries first. On Debian or Ubuntu:
 
 ```sh
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
 ```
 
-On Linux, you also need the windowing libraries. On Debian or Ubuntu:
+Then:
 
 ```sh
-sudo apt install libxkbcommon-dev libwayland-dev libx11-dev libgl1-mesa-dev
+git clone https://github.com/G3ARPUNK/Jovian.git
+cd Jovian
+cargo run --release -p jovian      # build and start
 ```
 
-**Run it**:
+The executable is `target/release/jovian` (`target\release\jovian.exe` on Windows). Without `--release`, the build is faster but the app is slower.
 
-```sh
-cargo run -p jovian                # development build (fast to compile, slower app)
-cargo run --release -p jovian      # optimized build, for everyday use
-cargo build --release -p jovian    # build only: target/release/jovian
-```
-
-**macOS app** (`Jovian.app`, with its icon):
+### macOS
 
 ```sh
 ./scripts/bundle-macos.sh            # creates target/release/Jovian.app
 ./scripts/bundle-macos.sh --install  # also copies it to /Applications
 ```
 
-**Windows**: `cargo build --release -p jovian` produces `target\release\jovian.exe` with the icon embedded. Build on Windows itself.
+### Windows
 
-**Linux**: `cargo build --release -p jovian`. The icon shows in the window and the taskbar.
+`jovian.exe` has its icon embedded and can be copied anywhere.
 
-**Tests**: `cargo test`. The tests that really call Claude are skipped by default: `cargo test -- --ignored`.
+### Linux
 
-**Changing the icon**: replace `icon.png` (square, transparent background), then run `./scripts/make-icons.sh` on macOS to regenerate the icons for every platform.
+- The "open a file" button needs an XDG desktop portal (present on GNOME, KDE and most desktops).
+- On Wayland, dropping files onto the window does not work, and the window has no icon of its own (limits of the windowing library). Use the "open a file" button.
+
+## Development
+
+```sh
+cargo test                   # tests
+cargo test -- --ignored      # tests that really call Claude
+cargo clippy --all-targets
+```
+
+To change the icon, replace `icon.png` (square, transparent background), then run `./scripts/make-icons.sh` on macOS to regenerate the icons for every platform.
+
+## License
+
+[MIT](LICENSE). The bundled Nunito and JetBrains Mono fonts are under the [SIL Open Font License](app/assets/fonts).

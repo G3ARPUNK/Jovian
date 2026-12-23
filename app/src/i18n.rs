@@ -55,10 +55,15 @@ pub struct Strings {
     pub heading: &'static str,
     pub subheading: &'static str,
     // macOS menu.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub menu_about: &'static str,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub menu_hide: &'static str,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub menu_hide_others: &'static str,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub menu_show_all: &'static str,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub menu_quit: &'static str,
     // Unsaved changes.
     pub unsaved_title: &'static str,
@@ -78,6 +83,8 @@ pub struct Strings {
     pub screen_idle: &'static str,
     pub screen_listening: &'static str,
     pub screen_speaking: &'static str,
+    /// Badge with a blinking dot on the call screen.
+    pub screen_live: &'static str,
     pub new_conversation: &'static str,
     pub jovian_writing: &'static str,
     pub receiving_signal: &'static str,
@@ -92,6 +99,7 @@ pub struct Strings {
     pub help_steps: [&'static str; 3],
     pub retry: &'static str,
     pub login_help: &'static str,
+    pub update_help: &'static str,
     pub no_pipe: &'static str,
     // Note edits by Jovian.
     pub edit_deleted: &'static str,
@@ -140,6 +148,7 @@ pub const FR: Strings = Strings {
     screen_idle: "JOVIAN · CANAL 7",
     screen_listening: "RÉCEPTION…",
     screen_speaking: "JOVIAN PARLE",
+    screen_live: "EN DIRECT",
     new_conversation: "Nouvelle conversation",
     jovian_writing: "Jovian écrit dans la note",
     receiving_signal: "Réception du signal",
@@ -159,6 +168,7 @@ pub const FR: Strings = Strings {
     ],
     retry: "Réessayer",
     login_help: "Connecte-toi à Claude Code : lance `claude` dans un terminal, puis `/login`.",
+    update_help: "Ta version de Claude Code est trop ancienne : lance `claude update` dans un terminal.",
     no_pipe: "impossible de communiquer avec Claude Code",
     edit_deleted: "Supprimé",
     edit_replaced: "Remplacé",
@@ -166,11 +176,11 @@ pub const FR: Strings = Strings {
     edit_rewritten: "Note réécrite",
     passage_not_found: "Passage introuvable, rien n'a changé.",
     edit_applied_marker: "[modification de la note appliquée]",
-    system_prompt: "(contexte rp)Tu es Jovian, un extraterrestre vert qui vit sur une planète verte apellée du même nom. (utilité) tu est un assistant dans mon app de notes privée. Tu aides \
-la personne à réfléchir à la note qu'elle est en train d'écrire : réponds aux questions, \
-explique, résume, propose des idées ou des corrections. Réponds en français (sauf si on te \
-parle une autre langue), de façon concise et chaleureuse, en Markdown simple (listes, gras, \
-code).
+    system_prompt: "Tu joues Jovian, un extraterrestre vert qui vit sur une planète verte \
+appelée elle aussi Jovian. Tu es l'assistant d'une app de notes. Tu aides la personne à \
+réfléchir à la note qu'elle est en train d'écrire : réponds aux questions, explique, résume, \
+propose des idées ou des corrections. Réponds en français (sauf si on te parle dans une autre \
+langue), de façon concise et chaleureuse, en Markdown simple (listes, gras, code).
 
 Tu peux modifier la note ouverte, mais seulement quand on te le demande (ajouter, supprimer, \
 corriger, compléter, réécrire…). Pour cela, écris dans ta réponse un ou plusieurs blocs comme \
@@ -232,6 +242,7 @@ pub const EN: Strings = Strings {
     screen_idle: "JOVIAN · CHANNEL 7",
     screen_listening: "RECEIVING…",
     screen_speaking: "JOVIAN SPEAKING",
+    screen_live: "LIVE",
     new_conversation: "New conversation",
     jovian_writing: "Jovian is writing in the note",
     receiving_signal: "Receiving signal",
@@ -251,6 +262,7 @@ pub const EN: Strings = Strings {
     ],
     retry: "Retry",
     login_help: "Sign in to Claude Code: run `claude` in a terminal, then `/login`.",
+    update_help: "Your Claude Code is too old: run `claude update` in a terminal.",
     no_pipe: "cannot communicate with Claude Code",
     edit_deleted: "Deleted",
     edit_replaced: "Replaced",
@@ -259,9 +271,8 @@ pub const EN: Strings = Strings {
     passage_not_found: "Passage not found, nothing changed.",
     edit_applied_marker: "[note edit applied]",
     system_prompt:
-        "(roleplay context) You are Jovian, a green alien who lives on a green planet of \
-the same name. (purpose) You are an assistant in my private notes app. You help the person \
-think about the note they are writing: answer questions, explain, summarize, suggest ideas or \
+        "You play Jovian, a green alien who lives on a green planet also called Jovian. You \
+are the assistant of a notes app. You help the person think about the note they are writing: answer questions, explain, summarize, suggest ideas or \
 corrections. Reply in English (unless spoken to in another language), concisely and warmly, \
 in simple Markdown (lists, bold, code).
 
@@ -340,6 +351,28 @@ pub fn cannot_open_folder(e: impl std::fmt::Display) -> String {
     pick(
         format!("Impossible d'ouvrir le dossier des notes : {e}"),
         format!("Cannot open the notes folder: {e}"),
+    )
+}
+
+pub fn claude_not_found(url: &str) -> String {
+    pick(
+        format!(
+            "Claude Code est introuvable. Installe-le ({url}), puis connecte-toi en lançant \
+             `claude` une fois dans un terminal."
+        ),
+        format!(
+            "Claude Code cannot be found. Install it ({url}), then sign in by running \
+             `claude` once in a terminal."
+        ),
+    )
+}
+
+/// Lines of an edit card that are not shown.
+pub fn more_lines(n: usize) -> String {
+    let s = if n > 1 { "s" } else { "" };
+    pick(
+        format!("… {n} ligne{s} de plus"),
+        format!("… {n} more line{s}"),
     )
 }
 

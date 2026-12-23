@@ -115,25 +115,28 @@ pub fn apply(note: &mut String, ops: &[Op]) -> Vec<Result<(), String>> {
 }
 
 fn apply_one(note: &mut String, op: &Op) -> Result<(), String> {
+    // Files written on Windows end their lines with CRLF: the new text follows.
+    let crlf = note.contains("\r\n");
+    let eol = if crlf { "\r\n" } else { "\n" };
+    let adapt = |text: &str| {
+        if crlf { to_crlf(text) } else { text.to_owned() }
+    };
     match op {
-        Op::Rewrite(text) => text.clone_into(note),
+        Op::Rewrite(text) => *note = adapt(text),
         Op::Append(text) => {
             if !note.is_empty() && !note.ends_with('\n') {
-                note.push('\n');
+                note.push_str(eol);
             }
-            note.push_str(text);
+            note.push_str(&adapt(text));
         }
         Op::Replace { avant, apres } => {
-            // Exact match, otherwise without the surrounding spaces and line breaks.
-            let found = note
-                .find(avant.as_str())
-                .map(|i| (i, avant.len()))
-                .or_else(|| {
-                    let trimmed = avant.trim();
-                    (!trimmed.is_empty())
-                        .then(|| note.find(trimmed).map(|i| (i, trimmed.len())))
-                        .flatten()
-                });
+            // Exact match, otherwise without the surrounding spaces and line breaks. Each
+            // is also tried with CRLF, as Jovian writes LF.
+            let found = [avant.as_str(), avant.trim()]
+                .into_iter()
+                .filter(|wanted| !wanted.is_empty())
+                .flat_map(|wanted| [wanted.to_owned(), adapt(wanted)])
+                .find_map(|wanted| note.find(&wanted).map(|i| (i, wanted.len())));
             let Some((start, len)) = found else {
                 return Err(crate::i18n::t().passage_not_found.into());
             };
@@ -141,13 +144,22 @@ fn apply_one(note: &mut String, op: &Op) -> Result<(), String> {
             // Deleting a whole line: also remove its line break, so as not to
             // leave an empty line.
             let whole_line = start == 0 || note[..start].ends_with('\n');
-            if apres.is_empty() && whole_line && note[end..].starts_with('\n') {
-                end += 1;
+            if apres.is_empty() && whole_line {
+                if note[end..].starts_with("\r\n") {
+                    end += 2;
+                } else if note[end..].starts_with('\n') {
+                    end += 1;
+                }
             }
-            note.replace_range(start..end, apres);
+            note.replace_range(start..end, &adapt(apres));
         }
     }
     Ok(())
+}
+
+/// `text` with every line ending turned into CRLF.
+fn to_crlf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\n', "\r\n")
 }
 
 fn push_text(segments: &mut Vec<Segment>, text: &str) {
@@ -286,6 +298,20 @@ mod tests {
         let mut empty = String::new();
         apply(&mut empty, &[Op::Append("# Titre".into())]);
         assert_eq!(empty, "# Titre");
+    }
+
+    /// Files written on Windows end their lines with CRLF, Jovian's blocks with LF.
+    #[test]
+    fn applies_edits_to_crlf_files() {
+        let mut note = String::from("# T\r\nun\r\ndeux\r\ntrois");
+        assert!(apply(&mut note, &[replace("un\ndeux", "a\nb")])[0].is_ok());
+        assert_eq!(note, "# T\r\na\r\nb\r\ntrois");
+        assert!(apply(&mut note, &[replace("b", "")])[0].is_ok());
+        assert_eq!(note, "# T\r\na\r\ntrois");
+        apply(&mut note, &[Op::Append("x\ny".into())]);
+        assert_eq!(note, "# T\r\na\r\ntrois\r\nx\r\ny");
+        apply(&mut note, &[Op::Rewrite("neuf\nfin".into())]);
+        assert_eq!(note, "neuf\r\nfin");
     }
 
     #[test]
